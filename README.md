@@ -8,7 +8,7 @@
 > A model-compression **platform** — compress any model (traditional ML or deep learning) for the hardware it will deploy to, review the trade-off, and ship it to production with human consent.
 
 Kompress takes a trained model, its test set, and a **target hardware**, then compresses it every
-applicable way (ONNX FP32, ONNX INT8, TensorRT, …), benchmarks the variants, gates on accuracy,
+applicable way (ONNX FP32, ONNX INT8, TensorRT, …), benchmarks the variants,
 and produces a **"Plan"** — a report of the size / latency / accuracy deltas. On approval it
 registers the winner in **MLflow** and lets you promote it to production or export it for the
 target device (server, GPU/Jetson, IoT, mobile).
