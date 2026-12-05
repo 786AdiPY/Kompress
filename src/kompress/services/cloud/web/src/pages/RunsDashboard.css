@@ -1,6 +1,4 @@
-/* Co-located styles for RunsDashboard. Only what the shared classes don't
-   already cover: the page header row, the filter tab bar, clickable rows,
-   the live indicator, and the empty state. */
+/* Co-located styles for RunsDashboard. */
 
 .dashboard-header {
   display: flex;
@@ -16,18 +14,29 @@
   gap: var(--space-1);
 }
 
+.dashboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
 /* segmented-control tab bar */
 .tabs {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   padding: var(--space-1);
-  margin-bottom: var(--space-4);
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px var(--space-3);
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -46,29 +55,93 @@
   border-color: var(--color-border);
   box-shadow: var(--shadow-xs);
 }
+.tab__count {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-3);
+  color: var(--color-muted);
+}
+.tab--active .tab__count {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--color-primary);
+}
+
+.dashboard-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
 
 .run-row {
   cursor: pointer;
+}
+.run-row__model {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.run-row__name {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.run-row:hover .run-row__name {
+  color: var(--color-primary);
+}
+.run-row__id-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .run-row__id {
   font-size: var(--font-size-xs);
   color: var(--color-faint);
   font-family: var(--font-mono);
-  margin-top: 1px;
+}
+.run-row__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-faint);
+  opacity: 0;
+  transition: opacity var(--transition-fast), color var(--transition-fast),
+    background var(--transition-fast);
+}
+.run-row:hover .run-row__copy,
+.run-row__copy:focus-visible {
+  opacity: 1;
+}
+.run-row__copy:hover {
+  color: var(--color-text);
+  background: var(--color-surface-3);
 }
 
 .delta-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
-/* live refresh note under the table */
+/* live refresh note */
 .live-note {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+  padding: 5px var(--space-3);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
   font-size: var(--font-size-xs);
+  color: var(--color-muted);
+  font-weight: 500;
 }
 .live-dot {
   width: 7px;
@@ -78,17 +151,32 @@
   flex: none;
 }
 .live-dot--active {
-  animation: pulse 1s var(--ease) infinite;
+  animation: pulse 1.2s var(--ease) infinite;
 }
 
 .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
+  gap: var(--space-2);
   padding: var(--space-8) var(--space-5);
   color: var(--color-muted);
+}
+.empty-state__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-muted);
+  margin-bottom: var(--space-1);
 }
 .empty-state__title {
   font-weight: 700;
   font-size: var(--font-size-lg);
   color: var(--color-text);
-  margin-bottom: var(--space-2);
 }

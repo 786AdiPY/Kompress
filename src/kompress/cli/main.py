@@ -8,7 +8,9 @@ from kompress.cli.banner import TURQUOISE, get_plain_banner, render_rich_banner
 from kompress.cli.ui import (
     VERSION,
     get_system_info,
+    print_all_operations,
     print_hardware_table,
+    print_system_info_table,
     render_plain_ui,
     render_ui,
     run_diagnostics,
@@ -49,6 +51,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # kompress info
     subparsers.add_parser("info", help="Display platform and environment diagnostics")
+
+    # kompress ops
+    subparsers.add_parser("ops", aliases=["operations"], help="View all platform operations and /commands")
 
     # kompress targets
     subparsers.add_parser("targets", help="List supported hardware deployment targets and compressors")
@@ -102,22 +107,24 @@ def main(args: list[str] | None = None) -> int:
     if cmd == "info":
         try:
             from rich.console import Console
-            from rich.table import Table
-            from rich.box import ROUNDED
 
             console = Console()
             console.print(render_rich_banner(VERSION))
-            info = get_system_info()
-            table = Table(title="System & Platform Environment", title_style=f"bold {TURQUOISE}", box=ROUNDED, border_style=TURQUOISE)
-            table.add_column("Property", style=f"bold {TURQUOISE}")
-            table.add_column("Value", style="white")
-            for k, v in info.items():
-                table.add_row(k.replace("_", " ").title(), str(v))
-            console.print(table)
+            print_system_info_table(console)
         except ImportError:
             info = get_system_info()
             for k, v in info.items():
                 print(f"{k}: {v}")
+        return 0
+
+    if cmd in ("ops", "operations"):
+        try:
+            from rich.console import Console
+            console = Console()
+            console.print(render_rich_banner(VERSION))
+            print_all_operations(console)
+        except ImportError:
+            render_plain_ui()
         return 0
 
     if cmd == "targets":

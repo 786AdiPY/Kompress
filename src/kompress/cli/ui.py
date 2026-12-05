@@ -195,7 +195,8 @@ def print_quick_commands(console: Any) -> None:
 
     commands_md = (
         f"[bold {TURQUOISE}]Available CLI Operations:[/bold {TURQUOISE}]\n"
-        "  • [yellow]kompress[/yellow]                     Open interactive CLI dashboard\n"
+        "  • [yellow]kompress[/yellow]                     Open interactive CLI dashboard (/command mode)\n"
+        "  • [yellow]kompress ops[/yellow]                 View all platform operations & /commands\n"
         "  • [yellow]kompress run --job <job.yaml>[/yellow] Execute a model compression job manifest\n"
         "  • [yellow]kompress targets[/yellow]             List supported hardware deployment targets & compressors\n"
         "  • [yellow]kompress check[/yellow]               Run platform diagnostics & health checks\n"
@@ -205,37 +206,197 @@ def print_quick_commands(console: Any) -> None:
     console.print(Panel(commands_md, border_style=TURQUOISE, title="Operations Reference"))
 
 
-def run_interactive_loop(console: Any) -> None:
-    """Prompt user for interactive CLI menu actions."""
+def print_system_info_table(console: Any) -> None:
+    """Print the system & platform environment table."""
+    from rich.table import Table
+    from rich.box import ROUNDED
+
+    info = get_system_info()
+    table = Table(
+        title="System & Platform Environment",
+        title_style=f"bold {TURQUOISE}",
+        box=ROUNDED,
+        border_style=TURQUOISE,
+    )
+    table.add_column("Property", style=f"bold {TURQUOISE}")
+    table.add_column("Value", style="white")
+    for k, v in info.items():
+        table.add_row(k.replace("_", " ").title(), str(v))
+    console.print(table)
+
+
+SLASH_COMMANDS: list[tuple[str, str, str]] = [
+    ("/ops", "View all platform operations & slash commands", "kompress ops"),
+    ("/info", "Display system, hardware & runtime environment", "kompress info"),
+    ("/targets", "List hardware deployment targets & compressors", "kompress targets"),
+    ("/check", "Run platform diagnostics & dependency health check", "kompress check"),
+    ("/test", "Run end-to-end platform smoke test", "kompress test"),
+    ("/guide", "View sample compression job manifest (job.yaml)", "—"),
+    ("/run <job.yaml>", "Execute a model compression job manifest", "kompress run -j <job.yaml>"),
+    ("/refresh", "Clear screen and refresh the dashboard view", "—"),
+    ("/quit", "Exit the Kompress interactive CLI (also /exit, q)", "—"),
+]
+
+
+def print_all_operations(console: Any) -> None:
+    """Display all Kompress platform operations and /command reference."""
+    from rich.table import Table
+    from rich.box import ROUNDED
+
+    cmd_table = Table(
+        title="Kompress Interactive Commands (/command)",
+        title_style=f"bold {TURQUOISE}",
+        box=ROUNDED,
+        border_style=TURQUOISE,
+        header_style="bold white on dark_green",
+    )
+    cmd_table.add_column("Command", style=f"bold {TURQUOISE}", width=18)
+    cmd_table.add_column("Description", style="white")
+    cmd_table.add_column("CLI Equivalent", style="bright_yellow", width=26)
+
+    for cmd, desc, cli_eq in SLASH_COMMANDS:
+        cmd_table.add_row(cmd, desc, cli_eq)
+
+    console.print(cmd_table)
+
+    ops_table = Table(
+        title="Platform Pipeline Operations",
+        title_style=f"bold {TURQUOISE}",
+        box=ROUNDED,
+        border_style=TURQUOISE,
+        header_style="bold white on dark_green",
+    )
+    ops_table.add_column("Stage", style=f"bold {TURQUOISE}", width=22)
+    ops_table.add_column("Capabilities", style="white")
+
+    ops_table.add_row(
+        "1. Model Ingestion",
+        "Load PyTorch, scikit-learn, or XGBoost models via pluggable adapters",
+    )
+    ops_table.add_row(
+        "2. Compression",
+        "ONNX FP32/FP16, INT8 Dynamic & Static Calibration, TensorRT INT8",
+    )
+    ops_table.add_row(
+        "3. Benchmarking",
+        "Measure inference latency (ms), model size reduction, and speedup",
+    )
+    ops_table.add_row(
+        "4. Accuracy Gate",
+        "Enforce metric drop thresholds (e.g. max_drop_pct) before promotion",
+    )
+    ops_table.add_row(
+        "5. Device Export",
+        "Export deployable artifacts for ONNX Runtime, TensorRT, TFLite, CoreML",
+    )
+    ops_table.add_row(
+        "6. Registry & Cloud",
+        "Track runs in MLflow, store artifacts in S3/R2, submit via REST API/worker",
+    )
+
+    console.print(ops_table)
+
+
+def _run_job_interactive(console: Any, arg: str) -> None:
+    """Run a compression job manifest from the interactive prompt."""
     from rich.prompt import Prompt
 
+    job_path = arg.strip()
+    if not job_path:
+        job_path = Prompt.ask(
+            f"[bold {TURQUOISE}]Path to job manifest YAML[/bold {TURQUOISE}]",
+            default="src/kompress/services/plugin/job.example.yaml",
+        ).strip()
+
+    if not os.path.exists(job_path):
+        console.print(f"[red]Job manifest not found:[/red] {job_path}")
+        return
+
+    try:
+        from kompress.services.plugin import run_job
+        console.print(f"[bold yellow]Running job:[/bold yellow] {job_path}")
+        code = run_job.main(["--job", job_path, "--artifacts-dir", "artifacts"])
+        if code == 0:
+            console.print("[bold green]✓ Job completed successfully.[/bold green]")
+        else:
+            console.print(f"[bold red]✗ Job exited with code {code}.[/bold red]")
+    except Exception as exc:
+        console.print(f"[red]Failed to run job:[/red] {exc}")
+
+
+def run_interactive_loop(console: Any) -> None:
+    """Prompt user for /command actions in the interactive CLI."""
+    from rich.prompt import Prompt
+
+    def _refresh() -> None:
+        console.clear()
+        console.print(render_rich_banner(VERSION))
+        print_hardware_table(console)
+
+    # Map commands (and numeric legacy shortcuts) to handlers
+    handlers: dict[str, Any] = {
+        "/ops": lambda _arg: print_all_operations(console),
+        "/operations": lambda _arg: print_all_operations(console),
+        "/help": lambda _arg: print_all_operations(console),
+        "/commands": lambda _arg: print_all_operations(console),
+        "/info": lambda _arg: print_system_info_table(console),
+        "/targets": lambda _arg: print_hardware_table(console),
+        "/check": lambda _arg: run_diagnostics(console),
+        "/test": lambda _arg: run_smoke_test(console),
+        "/guide": lambda _arg: show_manifest_guide(console),
+        "/manifest": lambda _arg: show_manifest_guide(console),
+        "/run": lambda arg: _run_job_interactive(console, arg),
+        "/refresh": lambda _arg: _refresh(),
+        "/clear": lambda _arg: _refresh(),
+    }
+
+    aliases: dict[str, str] = {
+        "1": "/check",
+        "2": "/targets",
+        "3": "/test",
+        "4": "/guide",
+        "5": "/refresh",
+        "help": "/ops",
+        "?": "/ops",
+    }
+
+    console.print(
+        f"\n[bold bright_white]Commands:[/bold bright_white] "
+        f"[bold {TURQUOISE}]/ops[/bold {TURQUOISE}] (all operations)  "
+        f"[bold {TURQUOISE}]/check[/bold {TURQUOISE}]  "
+        f"[bold {TURQUOISE}]/targets[/bold {TURQUOISE}]  "
+        f"[bold {TURQUOISE}]/test[/bold {TURQUOISE}]  "
+        f"[bold {TURQUOISE}]/guide[/bold {TURQUOISE}]  "
+        f"[bold {TURQUOISE}]/info[/bold {TURQUOISE}]  "
+        f"[bold {TURQUOISE}]/run[/bold {TURQUOISE}]  "
+        f"[bold {TURQUOISE}]/refresh[/bold {TURQUOISE}]  "
+        f"[bold red]/quit[/bold red]"
+    )
+
     while True:
-        console.print("\n[bold bright_white]Select an Operation:[/bold bright_white]")
-        console.print(f"  [bold {TURQUOISE}]1[/bold {TURQUOISE}]) Run Platform Diagnostics & Health Check")
-        console.print(f"  [bold {TURQUOISE}]2[/bold {TURQUOISE}]) View Hardware Deployment Targets & Operations")
-        console.print(f"  [bold {TURQUOISE}]3[/bold {TURQUOISE}]) Run Platform Smoke Test")
-        console.print(f"  [bold {TURQUOISE}]4[/bold {TURQUOISE}]) View Compression Job Manifest Guide (job.yaml)")
-        console.print(f"  [bold {TURQUOISE}]5[/bold {TURQUOISE}]) Refresh Dashboard View")
-        console.print("  [bold red]q[/bold red]) Quit\n")
+        raw = Prompt.ask(f"\n[bold {TURQUOISE}]Kompress[/bold {TURQUOISE}]", default="/ops").strip()
+        if not raw:
+            continue
 
-        choice = Prompt.ask(f"[bold {TURQUOISE}]Kompress[/bold {TURQUOISE}]", choices=["1", "2", "3", "4", "5", "q"], default="q")
+        parts = raw.split(maxsplit=1)
+        cmd = parts[0].lower()
+        arg = parts[1] if len(parts) > 1 else ""
 
-        if choice == "q":
+        cmd = aliases.get(cmd, cmd)
+
+        if cmd in ("/quit", "/exit", "q", "quit", "exit"):
             console.print("[dim]Exiting Kompress CLI. Happy compressing![/dim]\n")
             break
-        elif choice == "1":
-            run_diagnostics(console)
-        elif choice == "2":
-            print_hardware_table(console)
-        elif choice == "3":
-            run_smoke_test(console)
-        elif choice == "4":
-            show_manifest_guide(console)
-        elif choice == "5":
-            console.clear()
-            console.print(render_rich_banner(VERSION))
-            sys_info = get_system_info()
-            print_hardware_table(console)
+
+        handler = handlers.get(cmd)
+        if handler is None:
+            console.print(
+                f"[red]Unknown command:[/red] {parts[0]}  "
+                f"[dim](Type [bold {TURQUOISE}]/ops[/bold {TURQUOISE}] to view all commands)[/dim]"
+            )
+            continue
+
+        handler(arg)
 
 
 def run_diagnostics(console: Any) -> bool:
@@ -333,7 +494,8 @@ def render_plain_ui() -> None:
     for k, v in info.items():
         print(f"  {k:15}: {v}")
     print("\n--- Available Operations ---")
-    print("  kompress                     Run interactive CLI dashboard")
+    print("  kompress                     Run interactive CLI dashboard (/command mode)")
+    print("  kompress ops                 View all platform operations & /commands")
     print("  kompress run --job <file>    Execute model compression job")
     print("  kompress targets             List hardware deployment targets")
     print("  kompress check               Run platform health checks")

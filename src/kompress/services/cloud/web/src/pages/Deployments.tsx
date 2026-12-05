@@ -2,27 +2,37 @@
 // Route '/deployments'. Lists registered models (GET /models); each row expands
 // to its version history (GET /models/{name}/versions), where any non-Production
 // version can be re-promoted to Production via rollback.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  RefreshCw,
+  Rocket,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import { listModelVersions, listModels, rollbackRun } from '../api/client';
 import type { ModelVersion, RegisteredModel } from '../api/types';
+import ConfirmDialog from '../components/ConfirmDialog';
 import Loading from '../components/Loading';
 import ErrorState from '../components/ErrorState';
 import StatusChip from '../components/StatusChip';
+import { useToast } from '../components/Toast';
 
 const MODEL_COLS = 5;
 
-/** Short, hover-expandable form of a (long) MLflow run id. */
 function shortId(id: string | null | undefined): string {
   if (!id) return '—';
-  return id.length > 10 ? `${id.slice(0, 8)}…` : id;
+  return id.length > 10 ? `${id.slice(0, 10)}…` : id;
 }
 
-/** A registered-model catalog row plus its collapsible version-history row. */
 function ModelRows({
   model,
   expanded,
@@ -32,23 +42,60 @@ function ModelRows({
   expanded: boolean;
   onToggle: () => void;
 }) {
+  const { notify } = useToast();
+
+  function copyRunId(id: string) {
+    navigator.clipboard?.writeText(id).then(() => {
+      notify({ title: 'Run ID copied', description: id, tone: 'info' });
+    });
+  }
+
   return (
     <>
       <tr>
-        <td>{model.name}</td>
-        <td>{model.production_version ?? <span className="muted">—</span>}</td>
-        <td className="mono" title={model.production_run_id ?? undefined}>
-          {shortId(model.production_run_id)}
-        </td>
-        <td>{model.latest_version ?? <span className="muted">—</span>}</td>
+        <td style={{ fontWeight: 600 }}>{model.name}</td>
         <td>
+          {model.production_version ? (
+            <span className="badge badge--accent">v{model.production_version}</span>
+          ) : (
+            <span className="muted">—</span>
+          )}
+        </td>
+        <td>
+          {model.production_run_id ? (
+            <button
+              type="button"
+              className="copy-pill"
+              onClick={() => copyRunId(model.production_run_id as string)}
+              title={model.production_run_id}
+            >
+              <span>{shortId(model.production_run_id)}</span>
+              <Copy aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="muted">—</span>
+          )}
+        </td>
+        <td>
+          {model.latest_version ? (
+            <span className="badge">v{model.latest_version}</span>
+          ) : (
+            <span className="muted">—</span>
+          )}
+        </td>
+        <td style={{ textAlign: 'right' }}>
           <button
             type="button"
-            className="btn"
+            className="btn btn--sm"
             onClick={onToggle}
             aria-expanded={expanded}
           >
-            {expanded ? 'Hide history' : 'History'}
+            {expanded ? (
+              <ChevronDown size={14} aria-hidden="true" />
+            ) : (
+              <ChevronRight size={14} aria-hidden="true" />
+            )}
+            <span>{expanded ? 'Hide history' : 'History'}</span>
           </button>
         </td>
       </tr>
@@ -59,6 +106,7 @@ function ModelRows({
             style={{
               whiteSpace: 'normal',
               background: 'var(--color-surface-2)',
+              padding: 'var(--space-4)',
             }}
           >
             <ModelVersions model={model} />
@@ -72,6 +120,8 @@ function ModelRows({
 /** The version history for one model, with per-version rollback. */
 function ModelVersions({ model }: { model: RegisteredModel }) {
   const queryClient = useQueryClient();
+  const { notify } = useToast();
+  const [pendingRollback, setPendingRollback] = useState<ModelVersion | null>(null);
 
   const {
     data: versions,
@@ -83,25 +133,27 @@ function ModelVersions({ model }: { model: RegisteredModel }) {
     queryFn: () => listModelVersions(model.name),
   });
 
-  // Per the API, POST /runs/{run_id}/rollback?to_run_id=<id> re-points Production
-  // to the target version's run; the path {run_id} is not used for lookup, so we
-  // pass the target run_id as both arguments.
   const rollback = useMutation({
     mutationFn: (runId: string) => rollbackRun(runId, runId),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      setPendingRollback(null);
       queryClient.invalidateQueries({ queryKey: ['models'] });
       queryClient.invalidateQueries({ queryKey: ['modelVersions', model.name] });
+      notify({
+        title: 'Rollback complete',
+        description: `${res.model} v${res.version} is now in Production.`,
+        tone: 'good',
+      });
+    },
+    onError: (err) => {
+      setPendingRollback(null);
+      notify({
+        title: 'Rollback failed',
+        description: (err as Error).message,
+        tone: 'bad',
+      });
     },
   });
-
-  const onRollback = (version: ModelVersion) => {
-    if (!version.run_id) return;
-    const ok = window.confirm(
-      `Roll back Production for "${model.name}" to version ${version.version}` +
-        ` (run ${shortId(version.run_id)})?`,
-    );
-    if (ok) rollback.mutate(version.run_id);
-  };
 
   if (isLoading) return <Loading label="Loading versions…" />;
   if (isError)
@@ -118,7 +170,7 @@ function ModelVersions({ model }: { model: RegisteredModel }) {
       {rollback.isError && (
         <ErrorState error={rollback.error} title="Rollback failed" />
       )}
-      <div className="table-wrap">
+      <div className="table-wrap" style={{ background: 'var(--color-surface)' }}>
         <table className="table">
           <thead>
             <tr>
@@ -137,12 +189,12 @@ function ModelVersions({ model }: { model: RegisteredModel }) {
                 rollback.isPending && rollback.variables === v.run_id;
               return (
                 <tr key={v.version}>
-                  <td>{v.version}</td>
+                  <td style={{ fontWeight: 600 }}>v{v.version}</td>
                   <td>
                     {isProduction ? (
                       <span className="chip chip--approved">Production</span>
                     ) : v.stage && v.stage !== 'None' ? (
-                      v.stage
+                      <span className="badge">{v.stage}</span>
                     ) : (
                       <span className="muted">—</span>
                     )}
@@ -157,17 +209,20 @@ function ModelVersions({ model }: { model: RegisteredModel }) {
                       <span className="muted">—</span>
                     )}
                   </td>
-                  <td>
+                  <td style={{ textAlign: 'right' }}>
                     {isProduction ? (
-                      <span className="muted">Current</span>
+                      <span className="muted" style={{ fontSize: 'var(--font-size-xs)' }}>
+                        Active in Production
+                      </span>
                     ) : canRollback ? (
                       <button
                         type="button"
-                        className="btn btn--danger"
-                        onClick={() => onRollback(v)}
+                        className="btn btn--danger btn--sm"
+                        onClick={() => setPendingRollback(v)}
                         disabled={rollback.isPending}
                       >
-                        {isThisPending ? 'Rolling back…' : 'Rollback to this'}
+                        <RotateCcw size={12} aria-hidden="true" />
+                        <span>{isThisPending ? 'Rolling back…' : 'Rollback'}</span>
                       </button>
                     ) : (
                       <span className="muted">—</span>
@@ -179,6 +234,21 @@ function ModelVersions({ model }: { model: RegisteredModel }) {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDialog
+        open={pendingRollback != null}
+        title={`Roll back "${model.name}" to v${pendingRollback?.version ?? ''}?`}
+        description={`This will re-point Production to version ${pendingRollback?.version ?? ''} (run ${shortId(pendingRollback?.run_id)}).`}
+        confirmLabel="Confirm rollback"
+        tone="danger"
+        pending={rollback.isPending}
+        onConfirm={() => {
+          if (pendingRollback?.run_id) {
+            rollback.mutate(pendingRollback.run_id);
+          }
+        }}
+        onCancel={() => setPendingRollback(null)}
+      />
     </div>
   );
 }
@@ -197,6 +267,8 @@ export default function Deployments() {
   });
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState('');
+
   const toggle = (name: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -205,28 +277,63 @@ export default function Deployments() {
       return next;
     });
 
+  const filteredModels = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!models) return [];
+    if (!q) return models;
+    return models.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.production_run_id ?? '').toLowerCase().includes(q),
+    );
+  }, [models, search]);
+
   let body: React.ReactNode;
   if (isLoading) {
     body = <Loading label="Loading models…" />;
   } else if (isError) {
-    body = <ErrorState error={error} title="Failed to load models" />;
+    body = (
+      <div style={{ padding: 'var(--space-5)' }}>
+        <ErrorState error={error} title="Failed to load models" />
+      </div>
+    );
   } else if (!models || models.length === 0) {
-    body = <div className="muted">No registered models yet.</div>;
+    body = (
+      <div className="empty-state">
+        <div className="empty-state__icon" aria-hidden="true">
+          <Rocket size={20} />
+        </div>
+        <div className="empty-state__title">No registered models yet</div>
+        <p className="muted" style={{ maxWidth: 380 }}>
+          Approve a compression run to register it in MLflow and promote it to
+          Production.
+        </p>
+      </div>
+    );
+  } else if (filteredModels.length === 0) {
+    body = (
+      <div className="empty-state">
+        <div className="empty-state__title">No matching models</div>
+        <button type="button" className="btn btn--sm" onClick={() => setSearch('')}>
+          Clear search
+        </button>
+      </div>
+    );
   } else {
     body = (
       <div className="table-wrap">
         <table className="table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Production version</th>
-              <th>Production run</th>
-              <th>Latest version</th>
+              <th>Model Name</th>
+              <th>Production Version</th>
+              <th>Production Run</th>
+              <th>Latest Version</th>
               <th aria-label="History" />
             </tr>
           </thead>
           <tbody>
-            {models.map((m) => (
+            {filteredModels.map((m) => (
               <ModelRows
                 key={m.name}
                 model={m}
@@ -242,23 +349,53 @@ export default function Deployments() {
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <div>
           <h1>CI Pipeline Deployments</h1>
           <div className="muted">
-            Automated CI/CD pipeline deployments, production model catalog & rollback controls (Front Door A).
+            Production model catalog, version history, and one-click rollback controls.
           </div>
         </div>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => refetch()}
-          disabled={isFetching}
-        >
-          {isFetching ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="row">
+          <div className="search-box">
+            <Search className="search-box__icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="search-box__input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter models…"
+              aria-label="Filter registered models"
+            />
+            {search && (
+              <button
+                type="button"
+                className="search-box__clear"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw
+              size={14}
+              aria-hidden="true"
+              style={isFetching ? { animation: 'spin 0.7s linear infinite' } : undefined}
+            />
+            <span>{isFetching ? 'Refreshing…' : 'Refresh'}</span>
+          </button>
+        </div>
       </div>
-      <div className="card">{body}</div>
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        {body}
+      </div>
     </div>
   );
 }

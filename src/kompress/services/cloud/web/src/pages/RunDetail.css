@@ -1,41 +1,210 @@
-/* Co-located styling for the Run detail ("Plan") page. Uses design tokens only
-   so it re-themes with the rest of the app. Additive to global.css. */
+/* Co-located styling for the Run detail ("Plan") page. */
 
 .rd-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-5);
 }
+.rd-head__left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 .rd-head__title {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
-  margin-right: auto;
+}
+.rd-head__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 .rd-backlink {
-  font-size: var(--font-size-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
   color: var(--color-muted);
+}
+.rd-backlink:hover {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* ── lifecycle stepper ──────────────────────────────────────────────────── */
+.rd-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+@media (max-width: 720px) {
+  .rd-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.rd-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.rd-step__dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+}
+.rd-step--done .rd-step__dot {
+  background: color-mix(in srgb, var(--color-good) 15%, transparent);
+  border-color: color-mix(in srgb, var(--color-good) 40%, transparent);
+  color: var(--color-good);
+}
+.rd-step--active .rd-step__dot {
+  background: color-mix(in srgb, var(--color-primary) 15%, transparent);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+.rd-step--bad .rd-step__dot {
+  background: color-mix(in srgb, var(--color-bad) 15%, transparent);
+  border-color: color-mix(in srgb, var(--color-bad) 40%, transparent);
+  color: var(--color-bad);
+}
+.rd-step__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rd-step__label {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd-step__sub {
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── comparison charts ──────────────────────────────────────────────────── */
+.rd-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+@media (max-width: 760px) {
+  .rd-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.rd-chart {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+.rd-chart__title {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+  margin-bottom: var(--space-3);
+}
+.rd-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.rd-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rd-bar-row__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+}
+.rd-bar-row__name {
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-bar-row__val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-2);
+  flex: none;
+}
+.rd-bar-track {
+  height: 9px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.rd-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-faint);
+  transition: width 450ms var(--ease);
+}
+.rd-bar-fill--best {
+  background: linear-gradient(90deg, var(--color-primary), var(--color-good-strong));
+}
+.rd-bar-fill--native {
+  background: var(--color-muted);
+  opacity: 0.55;
 }
 
 /* provenance grid */
 .rd-provenance {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: var(--space-4);
 }
 .rd-prov {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .rd-prov__label {
   font-size: var(--font-size-xs);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   color: var(--color-muted);
+  font-weight: 600;
 }
 .rd-prov__value {
   font-weight: 600;
@@ -44,17 +213,20 @@
 
 /* section heading inside a card */
 .rd-section-title {
-  font-size: var(--font-size-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   color: var(--color-muted);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
   font-weight: 700;
 }
 
 /* winning-variant row highlight */
 .rd-best td {
-  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
   font-weight: 600;
 }
 .rd-best td:first-child {
@@ -65,7 +237,7 @@
 .rd-tag {
   display: inline-block;
   margin-left: var(--space-2);
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 999px;
   font-size: var(--font-size-xs);
   font-weight: 600;
@@ -97,24 +269,13 @@
   color: var(--color-good);
   background: color-mix(in srgb, var(--color-good) 10%, transparent);
   border-color: color-mix(in srgb, var(--color-good) 30%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-good) 7%, transparent);
 }
 .rd-gate--fail {
   color: var(--color-bad);
   background: color-mix(in srgb, var(--color-bad) 10%, transparent);
   border-color: color-mix(in srgb, var(--color-bad) 30%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-bad) 7%, transparent);
-}
-.rd-gate__dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent);
 }
 
-/* pass / fail text in the checks table */
 .rd-pass {
   color: var(--color-good);
   font-weight: 700;
@@ -135,7 +296,6 @@
   margin-left: auto;
 }
 
-/* numeric table cells align right for scanability */
 .rd-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -144,7 +304,7 @@
 /* download-for-device cards */
 .rd-export-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: var(--space-4);
 }
 .rd-export-card {
@@ -155,6 +315,15 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface-2);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.rd-export-card:not(.rd-export-card--disabled):hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+}
+.rd-export-card--recommended {
+  border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface-2));
 }
 .rd-export-card--disabled {
   opacity: 0.6;
@@ -169,7 +338,8 @@
   font-weight: 700;
 }
 .rd-export-card__devices {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
 }
 .rd-export-card__reason,
 .rd-export-card__hint {
@@ -187,13 +357,14 @@
 /* recommended variant card */
 .rd-rec-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-4);
   border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-2));
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface-2));
 }
 .rd-rec-card__info {
   display: flex;
@@ -201,15 +372,14 @@
   gap: var(--space-2);
 }
 .rd-rec-card__title {
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: 700;
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .rd-rec-card__meta {
   font-size: var(--font-size-sm);
-  color: var(--color-muted);
+  color: var(--color-text-2);
 }
-

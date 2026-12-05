@@ -84,6 +84,26 @@ def test_cli_info_command():
     assert ret == 0
 
 
+def test_cli_ops_command():
+    ret = main(["ops"])
+    assert ret == 0
+
+
+def test_interactive_slash_commands(capsys):
+    from rich.console import Console
+    from kompress.cli.ui import run_interactive_loop
+
+    console = Console(force_terminal=False)
+    inputs = iter(["/ops", "/info", "/targets", "/unknown", "/quit"])
+    with patch("rich.prompt.Prompt.ask", side_effect=lambda *a, **kw: next(inputs)):
+        run_interactive_loop(console)
+
+    out = capsys.readouterr().out
+    assert "Kompress Interactive Commands" in out
+    assert "Platform Pipeline Operations" in out
+    assert "Unknown command:" in out
+
+
 def test_cli_targets_command():
     ret = main(["targets"])
     assert ret == 0

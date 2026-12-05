@@ -1,22 +1,28 @@
-// Run detail — "the Plan" / consent screen for one compression run.
+// Run detail — "the Plan" for one compression run.
 // Route: /runs/:runId
-//
-// Shows the compression report headline (size / latency / quality deltas +
-// speedup), provenance, the per-variant benchmark table, the promotion gate
-// result, and the Approve / Reject / Download actions. The report may 404 while
-// the run is still executing (status pending_gate); we poll getRun until it
-// exists and render a friendly waiting state in the meantime.
 import { Link, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  Award,
+  BarChart3,
+  Check,
+  CheckCircle2,
+  Copy,
+  Cpu,
+  Download,
+  FileCode2,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 
 import {
-  approveRun,
   artifactUrl,
   exportUrl,
   getExportFormats,
   getReport,
   getRun,
-  rejectRun,
 } from '../api/client';
 import type { CompressionReport, ExportFormat, VariantResult } from '../api/types';
 
@@ -24,6 +30,7 @@ import DeltaStat from '../components/DeltaStat';
 import ErrorState from '../components/ErrorState';
 import Loading from '../components/Loading';
 import StatusChip from '../components/StatusChip';
+import { useToast } from '../components/Toast';
 
 import './RunDetail.css';
 
@@ -31,9 +38,8 @@ const POLL_MS = 2500;
 
 export default function RunDetail() {
   const { runId } = useParams<{ runId: string }>();
-  const qc = useQueryClient();
+  const { notify } = useToast();
 
-  // Status of the run. Poll while the compression job is still running.
   const runQuery = useQuery({
     queryKey: ['run', runId],
     queryFn: () => getRun(runId as string),
@@ -44,8 +50,6 @@ export default function RunDetail() {
 
   const status = runQuery.data?.status;
 
-  // The report ("Plan"). 404s until the job has produced it; keep polling while
-  // the run is still in the gate stage, then stop once we have it.
   const reportQuery = useQuery({
     queryKey: ['report', runId],
     queryFn: () => getReport(runId as string),
@@ -57,62 +61,64 @@ export default function RunDetail() {
     },
   });
 
-  const approve = useMutation({
-    mutationFn: () => approveRun(runId as string),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['run', runId] });
-      qc.invalidateQueries({ queryKey: ['report', runId] });
-    },
-  });
-  const reject = useMutation({
-    mutationFn: () => rejectRun(runId as string),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['run', runId] });
-      qc.invalidateQueries({ queryKey: ['report', runId] });
-    },
-  });
-
   if (!runId) {
     return <ErrorState error="No run id in the URL." title="Invalid run" />;
   }
 
+  function copyRunId() {
+    navigator.clipboard?.writeText(runId as string).then(() => {
+      notify({ title: 'Run ID copied', description: runId, tone: 'info' });
+    });
+  }
+
+  const modelName = reportQuery.data?.model;
+
   return (
     <div>
       <div className="rd-head">
-        <div className="rd-head__title">
-          <h1>Run</h1>
-          <code className="mono muted">{runId}</code>
+        <div className="rd-head__left">
+          <Link to="/dashboard" className="rd-backlink">
+            <ArrowLeft size={13} aria-hidden="true" />
+            <span>Back to runs</span>
+          </Link>
+          <div className="rd-head__title">
+            <h1>{modelName ? `${modelName} · Plan` : 'Compression Run'}</h1>
+            <button
+              type="button"
+              className="copy-pill"
+              onClick={copyRunId}
+              title="Copy full run ID"
+            >
+              <span>{runId.length > 14 ? `${runId.slice(0, 14)}…` : runId}</span>
+              <Copy aria-hidden="true" />
+            </button>
+          </div>
         </div>
-        {status && <StatusChip status={status} />}
-        <Link to="/dashboard" className="rd-backlink">
-          ← All runs
-        </Link>
+        <div className="rd-head__right">
+          {status && <StatusChip status={status} />}
+        </div>
       </div>
+
+      <LifecycleStepper
+        status={status}
+        hasReport={Boolean(reportQuery.data)}
+        gatePassed={reportQuery.data?.gate_passed}
+      />
 
       {runQuery.isLoading ? (
         <Loading label="Loading run…" />
       ) : runQuery.isError ? (
         <ErrorState error={runQuery.error} title="Could not load this run" />
       ) : reportQuery.data ? (
-        <Plan
-          report={reportQuery.data}
-          runId={runId}
-          status={status}
-          approve={approve}
-          reject={reject}
-        />
+        <Plan report={reportQuery.data} runId={runId} />
       ) : status === 'failed' ? (
         <ErrorState
           title="This run failed"
           error="The compression job failed before producing a report. Check the pipeline logs for this run."
         />
-      ) : status === 'rejected' && reportQuery.isError ? (
-        <div className="card muted">
-          This run was rejected and has no compression report.
-        </div>
       ) : status === 'pending_gate' || status === undefined || reportQuery.isFetching ? (
         <div className="card">
-          <Loading label="Compression in progress — the plan is not ready yet. Polling…" />
+          <Loading label="Compression in progress — benchmarking variants and evaluating gate. Polling…" />
         </div>
       ) : (
         <ErrorState error={reportQuery.error} title="Could not load the report" />
@@ -121,38 +127,127 @@ export default function RunDetail() {
   );
 }
 
-// ── the plan (report is available) ───────────────────────────────────────────
-type MutationLike = {
-  mutate: () => void;
-  isPending: boolean;
-  isError: boolean;
-  error: unknown;
-};
+// ── lifecycle stepper ────────────────────────────────────────────────────────
+function LifecycleStepper({
+  status,
+  hasReport,
+  gatePassed,
+}: {
+  status: string | undefined;
+  hasReport: boolean;
+  gatePassed: boolean | undefined;
+}) {
+  const isFailed = status === 'failed';
+  const isPendingGate = status === 'pending_gate' || !status;
 
+  const step1 = 'done';
+  const step2 = isFailed
+    ? 'bad'
+    : hasReport || !isPendingGate
+      ? 'done'
+      : 'active';
+  const step3 = isFailed
+    ? 'bad'
+    : hasReport
+      ? gatePassed
+        ? 'done'
+        : 'bad'
+      : isPendingGate
+        ? 'pending'
+        : 'done';
+  const step4 = isFailed
+    ? 'bad'
+    : hasReport
+      ? 'done'
+      : 'pending';
+
+  const steps = [
+    {
+      n: '1',
+      label: 'Queued',
+      sub: 'Manifest & pointers',
+      state: step1,
+    },
+    {
+      n: '2',
+      label: 'Compressed',
+      sub: 'Variants benchmarked',
+      state: step2,
+    },
+    {
+      n: '3',
+      label: 'Accuracy Gate',
+      sub:
+        hasReport && gatePassed != null
+          ? gatePassed
+            ? 'Thresholds passed'
+            : 'Threshold failed'
+          : 'Evaluating deltas',
+      state: step3,
+    },
+    {
+      n: '4',
+      label: isFailed ? 'Failed' : 'Ready to Export',
+      sub: isFailed ? 'Pipeline error' : 'Artifacts & device exports',
+      state: step4,
+    },
+  ];
+
+  return (
+    <div className="rd-stepper" aria-label="Run lifecycle">
+      {steps.map((s) => (
+        <div key={s.n} className={`rd-step rd-step--${s.state}`}>
+          <span className="rd-step__dot" aria-hidden="true">
+            {s.state === 'done' ? (
+              <Check size={14} />
+            ) : s.state === 'bad' ? (
+              <XCircle size={14} />
+            ) : (
+              s.n
+            )}
+          </span>
+          <div className="rd-step__text">
+            <span className="rd-step__label">{s.label}</span>
+            <span className="rd-step__sub">{s.sub}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── the plan (report is available) ───────────────────────────────────────────
 function Plan({
   report,
   runId,
-  status,
-  approve,
-  reject,
 }: {
   report: CompressionReport;
   runId: string;
-  status: string | undefined;
-  approve: MutationLike;
-  reject: MutationLike;
 }) {
+  const { notify } = useToast();
   const d = report.deltas;
-
-  // Quality tile: accuracy first, then auc, then rmse (regression).
   const quality = pickQuality(d);
+
+  function copyHash() {
+    if (!report.base_model?.hash) return;
+    navigator.clipboard?.writeText(report.base_model.hash).then(() => {
+      notify({
+        title: 'Model hash copied',
+        description: report.base_model.hash,
+        tone: 'info',
+      });
+    });
+  }
 
   return (
     <div className="stack">
       {/* ── 1. Compression Results ── */}
       <section className="card">
-        <div className="rd-section-title">Compression Results</div>
-        <div className="grid-stats" style={{ marginBottom: 'var(--space-4)' }}>
+        <div className="rd-section-title">
+          <BarChart3 size={14} aria-hidden="true" />
+          <span>Compression Results</span>
+        </div>
+        <div className="grid-stats" style={{ marginBottom: 'var(--space-5)' }}>
           <DeltaStat label="Size" value={d.size_delta_pct} unit="%" goodWhen="negative" />
           <DeltaStat
             label="Latency"
@@ -167,18 +262,37 @@ function Plan({
           />
           <SpeedupStat value={d.speedup_vs_native} />
         </div>
+
+        <VariantComparisonCharts report={report} />
+
         <VariantsTable report={report} runId={runId} />
       </section>
 
       {/* ── 2. Plan Overview ── */}
       <section className="card">
-        <div className="rd-section-title">Plan Overview</div>
+        <div className="rd-section-title">
+          <FileCode2 size={14} aria-hidden="true" />
+          <span>Plan Overview &amp; Provenance</span>
+        </div>
         <div className="rd-provenance">
           <Prov label="Model" value={report.model} />
           <Prov label="Framework" value={report.framework} />
           <Prov label="Task" value={report.task} />
           <Prov label="Target hardware" value={report.target_hardware} />
-          <Prov label="Base model hash" value={shortHash(report.base_model?.hash)} mono />
+          <div className="rd-prov">
+            <span className="rd-prov__label">Base model hash</span>
+            <div>
+              <button
+                type="button"
+                className="copy-pill"
+                onClick={copyHash}
+                title={report.base_model?.hash || 'Copy hash'}
+              >
+                <span>{shortHash(report.base_model?.hash)}</span>
+                <Copy aria-hidden="true" />
+              </button>
+            </div>
+          </div>
           <Prov
             label="Best variant"
             value={`${report.best_variant?.name || 'onnx_fp16'} · ${report.best_variant?.format || 'onnx-fp16'}`}
@@ -191,67 +305,165 @@ function Plan({
 
       {/* ── 3. Accuracy Gate ── */}
       <section className="card">
-        <div className="rd-section-title">Accuracy Gate</div>
+        <div className="rd-section-title">
+          {report.gate_passed ? (
+            <ShieldCheck size={14} aria-hidden="true" />
+          ) : (
+            <ShieldAlert size={14} aria-hidden="true" />
+          )}
+          <span>Accuracy Gate</span>
+        </div>
         <GateSection report={report} />
       </section>
 
       {/* ── 4. Recommended Variant ── */}
       <section className="card">
-        <div className="rd-section-title">Recommended Variant</div>
-        <RecommendedVariantSection report={report} />
+        <div className="rd-section-title">
+          <Award size={14} aria-hidden="true" />
+          <span>Recommended Variant</span>
+        </div>
+        <RecommendedVariantSection report={report} runId={runId} />
       </section>
 
       {/* ── 5. Download for Device & Export ── */}
       <section className="card">
-        <div className="rd-section-title">Download / Export for Target Device</div>
+        <div className="rd-section-title">
+          <Cpu size={14} aria-hidden="true" />
+          <span>Download / Export for Target Device</span>
+        </div>
         <ExportSection runId={runId} targetHardware={report.target_hardware} />
-      </section>
-
-      {/* ── 6. Actions ── */}
-      <section className="card">
-        <div className="rd-section-title">Actions & Consent</div>
-        <Actions
-          runId={runId}
-          status={status}
-          approve={approve}
-          reject={reject}
-        />
-        {approve.isError && (
-          <div style={{ marginTop: 'var(--space-3)' }}>
-            <ErrorState error={approve.error} title="Approve failed" />
-          </div>
-        )}
-        {reject.isError && (
-          <div style={{ marginTop: 'var(--space-3)' }}>
-            <ErrorState error={reject.error} title="Reject failed" />
-          </div>
-        )}
       </section>
     </div>
   );
 }
 
-function RecommendedVariantSection({ report }: { report: CompressionReport }) {
+// ── visual comparison bar charts ─────────────────────────────────────────────
+function VariantComparisonCharts({ report }: { report: CompressionReport }) {
+  const variants = report.variants ?? [];
+  if (variants.length === 0) return null;
+
+  const maxSize = Math.max(...variants.map((v) => v.model_size_kb || 0), 1);
+  const maxLatency = Math.max(...variants.map((v) => v.latency_ms || 0), 0.001);
+  const bestName = report.best_variant?.name;
+
+  return (
+    <div className="rd-charts-grid">
+      <div className="rd-chart">
+        <div className="rd-chart__title">Model Footprint (KB — lower is better)</div>
+        <div className="rd-bars">
+          {variants.map((v) => {
+            const pct = Math.max(4, Math.min(100, (v.model_size_kb / maxSize) * 100));
+            const isBest = v.model === bestName;
+            const isNative = v.kind === 'native';
+            return (
+              <div key={v.model} className="rd-bar-row">
+                <div className="rd-bar-row__meta">
+                  <span className="rd-bar-row__name">
+                    {v.model}
+                    {isBest && <span className="rd-tag rd-tag--best">best</span>}
+                  </span>
+                  <span className="rd-bar-row__val">{fmt(v.model_size_kb, 1)} KB</span>
+                </div>
+                <div className="rd-bar-track">
+                  <div
+                    className={`rd-bar-fill ${
+                      isBest
+                        ? 'rd-bar-fill--best'
+                        : isNative
+                          ? 'rd-bar-fill--native'
+                          : ''
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="rd-chart">
+        <div className="rd-chart__title">Inference Latency (ms — lower is better)</div>
+        <div className="rd-bars">
+          {variants.map((v) => {
+            const pct = Math.max(4, Math.min(100, (v.latency_ms / maxLatency) * 100));
+            const isBest = v.model === bestName;
+            const isNative = v.kind === 'native';
+            return (
+              <div key={v.model} className="rd-bar-row">
+                <div className="rd-bar-row__meta">
+                  <span className="rd-bar-row__name">
+                    {v.model}
+                    {isBest && <span className="rd-tag rd-tag--best">best</span>}
+                  </span>
+                  <span className="rd-bar-row__val">
+                    {fmt(v.latency_ms, 3)} ms ({fmt(v.speedup_vs_native, 2)}×)
+                  </span>
+                </div>
+                <div className="rd-bar-track">
+                  <div
+                    className={`rd-bar-fill ${
+                      isBest
+                        ? 'rd-bar-fill--best'
+                        : isNative
+                          ? 'rd-bar-fill--native'
+                          : ''
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RecommendedVariantSection({
+  report,
+  runId,
+}: {
+  report: CompressionReport;
+  runId: string;
+}) {
   const best = report.best_variant;
   const d = report.deltas;
   const formatStr = best?.format || best?.name || '';
-  const isInt8 = (best?.name || '').includes('int8') || formatStr.toLowerCase().includes('int8');
-  const variantLabel = isInt8 ? 'INT8 Quantized' : (best?.name || 'ONNX_FP16').toUpperCase();
+  const isInt8 =
+    (best?.name || '').includes('int8') || formatStr.toLowerCase().includes('int8');
+  const variantLabel = isInt8
+    ? 'INT8 Quantized'
+    : (best?.name || 'ONNX_FP16').toUpperCase();
 
   return (
     <div className="rd-rec-card">
       <div className="rd-rec-card__info">
         <div className="rd-rec-card__title">
-          <span>⭐ Recommended Variant: <strong>{variantLabel}</strong></span>
+          <Award size={18} style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+          <span>
+            Recommended Variant: <strong>{variantLabel}</strong>
+          </span>
           <span className="rd-tag rd-tag--best">Winner</span>
         </div>
         <div className="rd-rec-card__meta">
-          Format: <strong>{formatStr || 'onnx-fp16'}</strong> · Target Hardware: <strong>{report.target_hardware}</strong>
+          Format: <strong>{formatStr || 'onnx-fp16'}</strong> · Target Hardware:{' '}
+          <strong>{report.target_hardware}</strong>
           {d.speedup_vs_native != null && ` · ${fmt(d.speedup_vs_native, 2)}× Speedup`}
           {d.size_delta_pct != null && ` · ${fmt(d.size_delta_pct, 1)}% Size reduction`}
         </div>
-        {best.note && <div className="rd-rec-card__meta muted">{best.note}</div>}
+        {best?.note && <div className="rd-rec-card__meta muted">{best.note}</div>}
       </div>
+      <a
+        className="btn btn--primary"
+        href={artifactUrl(runId)}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <Download size={15} aria-hidden="true" />
+        <span>Download winner</span>
+      </a>
     </div>
   );
 }
@@ -266,7 +478,7 @@ function Prov({ label, value, mono }: { label: string; value: string; mono?: boo
   );
 }
 
-// ── speedup headline tile (good when > 1, unlike a signed delta) ─────────────
+// ── speedup headline tile ────────────────────────────────────────────────────
 function SpeedupStat({ value }: { value: number | null | undefined }) {
   const tone =
     value == null || Number.isNaN(value) || value === 1
@@ -340,10 +552,10 @@ function VariantsTable({ report, runId }: { report: CompressionReport; runId: st
                   <a
                     href={artifactUrl(runId)}
                     download
-                    className="btn btn--sm btn--secondary"
-                    style={{ padding: '2px 8px', fontSize: '12px' }}
+                    className="btn btn--sm"
                   >
-                    Download
+                    <Download size={12} aria-hidden="true" />
+                    <span>Download</span>
                   </a>
                 </td>
               </tr>
@@ -375,8 +587,12 @@ function GateSection({ report }: { report: CompressionReport }) {
   return (
     <div>
       <div className={`rd-gate ${passed ? 'rd-gate--pass' : 'rd-gate--fail'}`}>
-        <span className="rd-gate__dot" aria-hidden="true" />
-        {passed ? 'Accuracy Gate: PASSED' : 'Accuracy Gate: FAILED'}
+        {passed ? (
+          <CheckCircle2 size={18} aria-hidden="true" />
+        ) : (
+          <XCircle size={18} aria-hidden="true" />
+        )}
+        <span>{passed ? 'Accuracy Gate: PASSED' : 'Accuracy Gate: FAILED'}</span>
       </div>
 
       {checks.length > 0 ? (
@@ -430,10 +646,6 @@ function GateSection({ report }: { report: CompressionReport }) {
 }
 
 // ── download for device ──────────────────────────────────────────────────────
-// Converts the run's compressed ONNX into a device-specific deployable format
-// (ONNX / TensorRT / TFLite / CoreML) and offers each as a download. Formats
-// whose converter isn't installed on this host (e.g. TensorRT without a GPU)
-// show as disabled with the server's actionable reason instead of a dead link.
 function ExportSection({
   runId,
   targetHardware,
@@ -466,23 +678,33 @@ function ExportSection({
 
 function ExportCard({ runId, format }: { runId: string; format: ExportFormat }) {
   return (
-    <div className={`rd-export-card${format.available ? '' : ' rd-export-card--disabled'}`}>
+    <div
+      className={`rd-export-card${
+        format.recommended ? ' rd-export-card--recommended' : ''
+      }${format.available ? '' : ' rd-export-card--disabled'}`}
+    >
       <div className="rd-export-card__head">
         <span className="rd-export-card__label">{format.label}</span>
         {format.recommended && <span className="rd-tag rd-tag--best">recommended</span>}
       </div>
-      <div className="rd-export-card__devices muted">{format.devices.join(' · ')}</div>
+      <div className="rd-export-card__devices">{format.devices.join(' · ')}</div>
       {format.available ? (
         <a
-          className="btn"
+          className={format.recommended ? 'btn btn--primary btn--sm' : 'btn btn--sm'}
           href={exportUrl(runId, format.format)}
           target="_blank"
           rel="noreferrer"
         >
-          Download {format.extension}
+          <Download size={13} aria-hidden="true" />
+          <span>Download {format.extension}</span>
         </a>
       ) : (
-        <button type="button" className="btn" disabled title={format.unavailable_reason}>
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled
+          title={format.unavailable_reason}
+        >
           Unavailable
         </button>
       )}
@@ -492,62 +714,6 @@ function ExportCard({ runId, format }: { runId: string; format: ExportFormat }) 
       {format.available && format.runtime_hint && (
         <div className="rd-export-card__hint mono">{format.runtime_hint}</div>
       )}
-    </div>
-  );
-}
-
-// ── actions bar ──────────────────────────────────────────────────────────────
-function Actions({
-  runId,
-  status,
-  approve,
-  reject,
-}: {
-  runId: string;
-  status: string | undefined;
-  approve: MutationLike;
-  reject: MutationLike;
-}) {
-  const canDecide = status === 'pending_approval';
-  const busy = approve.isPending || reject.isPending;
-
-  return (
-    <div className="rd-actions">
-      <button
-        type="button"
-        className="btn btn--primary"
-        disabled={!canDecide || busy}
-        onClick={() => approve.mutate()}
-      >
-        {approve.isPending ? 'Approving…' : 'Approve'}
-      </button>
-      <button
-        type="button"
-        className="btn btn--danger"
-        disabled={!canDecide || busy}
-        onClick={() => reject.mutate()}
-      >
-        {reject.isPending ? 'Rejecting…' : 'Reject'}
-      </button>
-
-      {!canDecide && (
-        <span className="muted">
-          {status === 'approved'
-            ? 'This run is already approved.'
-            : status === 'rejected'
-              ? 'This run was rejected.'
-              : 'Approval is available once the run is pending approval.'}
-        </span>
-      )}
-
-      <a
-        className="btn rd-actions__spacer"
-        href={artifactUrl(runId)}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Download compressed model
-      </a>
     </div>
   );
 }

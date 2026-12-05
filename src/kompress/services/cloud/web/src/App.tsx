@@ -1,5 +1,6 @@
 import { Outlet, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
+import { ToastProvider } from './components/Toast';
 import Landing from './pages/Landing';
 import RunsDashboard from './pages/RunsDashboard';
 import SubmitJob from './pages/SubmitJob';
@@ -18,14 +19,16 @@ function AppChrome() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route element={<AppChrome />}>
-        <Route path="/dashboard" element={<RunsDashboard />} />
-        <Route path="/submit" element={<SubmitJob />} />
-        <Route path="/runs/:runId" element={<RunDetail />} />
-        <Route path="/deployments" element={<Deployments />} />
-      </Route>
-    </Routes>
+    <ToastProvider>
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route element={<AppChrome />}>
+          <Route path="/dashboard" element={<RunsDashboard />} />
+          <Route path="/submit" element={<SubmitJob />} />
+          <Route path="/runs/:runId" element={<RunDetail />} />
+          <Route path="/deployments" element={<Deployments />} />
+        </Route>
+      </Routes>
+    </ToastProvider>
   );
 }

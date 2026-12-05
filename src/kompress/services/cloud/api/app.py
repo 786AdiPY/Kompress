@@ -36,6 +36,7 @@ import sys
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 def get_repo_root():
@@ -74,6 +75,25 @@ app.add_middleware(
     allow_headers=["*"],
     allow_credentials=False,
 )
+
+
+@app.on_event("startup")
+def _seed_demo_on_startup():
+    if os.getenv("KOMPRESS_SEED_DEMO", "1") == "1":
+        try:
+            from kompress.services.cloud.api.demo_seed import seed_demo_runs_if_empty
+            seed_demo_runs_if_empty(TRACKING_URI, EXPERIMENT, RUNS_DIR)
+        except Exception:  # noqa: BLE001 — never block API startup
+            pass
+
+
+@app.middleware("http")
+async def _strip_api_prefix(request: Request, call_next):
+    """Allow the SPA's /api/* requests to hit API routes directly in single-container mode."""
+    path = request.scope.get("path", "")
+    if path == "/api" or path.startswith("/api/"):
+        request.scope["path"] = path[4:] or "/"
+    return await call_next(request)
 
 
 # ── request models ───────────────────────────────────────────────────────────
@@ -231,8 +251,36 @@ async def upload_file(request: Request, file: UploadFile = File(...), kind: str 
 
     safe_name = os.path.basename(file.filename or "upload.bin")
     key = f"uploads/{kind}/{uuid.uuid4().hex}_{safe_name}"
+    reader = _SizeLimitedReader(file.file, MAX_UPLOAD_BYTES)
+
+    # Local dev / demo fallback when S3/MinIO is not configured and local paths are allowed.
+    use_local = (
+        not os.getenv("S3_ENDPOINT_URL")
+        and not os.getenv("AWS_ACCESS_KEY_ID")
+        and os.getenv("API_ALLOW_LOCAL_PATHS") == "1"
+    )
+    if use_local:
+        upload_dir = os.path.join(RUNS_DIR, "_uploads", kind)
+        os.makedirs(upload_dir, exist_ok=True)
+        local_path = os.path.join(upload_dir, f"{uuid.uuid4().hex}_{safe_name}")
+        try:
+            with open(local_path, "wb") as out:
+                while True:
+                    chunk = reader.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+        except _UploadTooLarge as e:
+            if os.path.exists(local_path):
+                os.remove(local_path)
+            raise HTTPException(
+                413, f"File exceeds the {human_size(MAX_UPLOAD_BYTES)} direct-upload limit "
+                     f"(stopped after {human_size(e.seen)}). For models this size, host it "
+                     f"yourself and submit its s3://... pointer to POST /runs instead.")
+        return {"ref": local_path, "filename": safe_name, "kind": kind}
+
     try:
-        ref = objstore.upload_fileobj(_SizeLimitedReader(file.file, MAX_UPLOAD_BYTES), key)
+        ref = objstore.upload_fileobj(reader, key)
     except _UploadTooLarge as e:
         raise HTTPException(
             413, f"File exceeds the {human_size(MAX_UPLOAD_BYTES)} direct-upload limit "
@@ -374,3 +422,21 @@ def list_model_versions(name: str):
             "status": status,
         })
     return {"versions": out}
+
+
+# ── Single-container SPA serving (when web/dist is built & present) ──────────
+_WEB_DIST = os.getenv(
+    "KOMPRESS_WEB_DIST",
+    os.path.join(REPO_ROOT, "src", "kompress", "services", "cloud", "web", "dist"),
+)
+if os.path.isdir(_WEB_DIST):
+    _assets_dir = os.path.join(_WEB_DIST, "assets")
+    if os.path.isdir(_assets_dir):
+        app.mount("/assets", StaticFiles(directory=_assets_dir), name="web-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        candidate = os.path.abspath(os.path.join(_WEB_DIST, full_path))
+        if full_path and candidate.startswith(os.path.abspath(_WEB_DIST)) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+        return FileResponse(os.path.join(_WEB_DIST, "index.html"))

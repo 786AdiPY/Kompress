@@ -1,0 +1,46 @@
+# Single-container deployment for Kompress (Frontend + API + Inline Compression).
+# Designed for free-tier hosting (Hugging Face Spaces Docker on :7860, Render, Fly.io)
+# or local single-command Docker runs. No model serving or external DB/S3 required.
+#
+# Build & run locally:
+#   docker build -f deploy/Dockerfile.kompress -t kompress-app .
+#   docker run --rm -p 7860:7860 kompress-app
+
+FROM node:20-alpine AS web-builder
+WORKDIR /web
+COPY src/kompress/services/cloud/web/package*.json ./
+RUN npm ci
+COPY src/kompress/services/cloud/web/ ./
+RUN npm run build
+
+FROM python:3.11-slim AS runtime
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src:/app \
+    PORT=7860 \
+    KOMPRESS_EXECUTION=inline \
+    API_ALLOW_LOCAL_PATHS=1 \
+    MLFLOW_TRACKING_URI=sqlite:////app/mlflow_store/kompress.db \
+    MLFLOW_EXPERIMENT=self-serve-compression \
+    API_RUNS_DIR=/app/api_runs \
+    CORS_ORIGINS=*
+
+COPY requirements.txt pyproject.toml ./
+RUN pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir "lightgbm>=4.0.0" "onnxscript>=0.1.0" && \
+    pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
+COPY src/ ./src/
+COPY data/ ./data/
+COPY tests/ ./tests/
+COPY --from=web-builder /web/dist ./src/kompress/services/cloud/web/dist
+
+RUN pip install --no-cache-dir -e . --no-deps && \
+    mkdir -p /app/mlflow_store /app/api_runs /app/queue /app/artifacts && \
+    chmod -R 777 /app/mlflow_store /app/api_runs /app/queue /app/artifacts
+
+EXPOSE 7860
+
+CMD ["sh", "-c", "uvicorn kompress.services.cloud.api.app:app --host 0.0.0.0 --port ${PORT:-7860}"]

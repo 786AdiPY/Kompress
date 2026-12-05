@@ -9,6 +9,7 @@
 // in each section); nothing here is illustrative.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import KompressMark from '../components/KompressMark';
 
 import {
   CountUp,
@@ -110,18 +111,7 @@ function Nav() {
 }
 
 function Mark() {
-  return (
-    <svg viewBox="0 0 24 24" className="lp-mark" aria-hidden="true">
-      <path
-        d="M7 4v4H3M17 4v4h4M7 20v-4H3M17 20v-4h4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <KompressMark className="lp-mark" size={24} />;
 }
 
 function Arrow() {

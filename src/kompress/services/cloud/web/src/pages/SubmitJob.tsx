@@ -1,20 +1,28 @@
 // Submit a compression job (route '/submit').
-//
-// The user picks a .pkl model file and a test-data file from disk. Each is
-// streamed to POST /uploads as soon as it's picked, which stores it in
-// object storage and hands back an s3:// pointer; the form assembles a
-// `JobIn` from those pointers and POSTs it via `submitRun`. The engine
-// itself still only ever sees pointers — this just does the pointer-minting
-// upload for the user instead of asking them to host the file themselves.
-import { useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import { useRef, useState } from 'react';
+import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Cpu,
+  FileSpreadsheet,
+  FolderArchive,
+  Rocket,
+  Settings2,
+  SlidersHorizontal,
+  UploadCloud,
+  XCircle,
+} from 'lucide-react';
 
 import { getHardwareTargets, submitRun, uploadFile } from '../api/client';
 import type { UploadResponse } from '../api/client';
 import type { JobIn } from '../api/types';
 import ErrorState from '../components/ErrorState';
+import { useToast } from '../components/Toast';
 import './SubmitJob.css';
 
 const FRAMEWORKS = ['xgboost', 'lightgbm', 'sklearn', 'pytorch'] as const;
@@ -36,14 +44,14 @@ function humanSize(bytes: number): string {
   return `${n.toFixed(1)} ${units[i]}`;
 }
 
-/** One pick-a-file-and-upload-it field. Uploads immediately on selection and
- * exposes the resulting pointer via `onUploaded`. */
+/** Drag-and-drop file upload zone that streams directly to POST /uploads. */
 function FileUploadField({
   id,
   label,
   accept,
   hint,
   kind,
+  icon,
   onUploaded,
 }: {
   id: string;
@@ -51,20 +59,36 @@ function FileUploadField({
   accept: string;
   hint: string;
   kind: 'model' | 'test_data';
+  icon: 'model' | 'data';
   onUploaded: (res: UploadResponse | null) => void;
 }) {
+  const { notify } = useToast();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [fileSize, setFileSize] = useState(0);
+  const [dragging, setDragging] = useState(false);
 
   const upload = useMutation({
     mutationFn: (file: File) => uploadFile(file, kind),
-    onSuccess: (res) => onUploaded(res),
-    onError: () => onUploaded(null),
+    onSuccess: (res, file) => {
+      onUploaded(res);
+      notify({
+        title: `${kind === 'model' ? 'Model' : 'Test data'} uploaded`,
+        description: `${file.name} (${humanSize(file.size)})`,
+        tone: 'good',
+      });
+    },
+    onError: (err) => {
+      onUploaded(null);
+      notify({
+        title: 'Upload failed',
+        description: (err as Error).message,
+        tone: 'bad',
+      });
+    },
   });
 
-  function onChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // allow re-picking the same filename after an error
+  function handleFile(file: File | undefined) {
     if (!file) return;
     setFileName(file.name);
     setFileSize(file.size);
@@ -72,41 +96,87 @@ function FileUploadField({
     upload.mutate(file);
   }
 
+  function onChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    handleFile(file);
+  }
+
+  function onDrop(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    handleFile(file);
+  }
+
+  const stateClass = dragging
+    ? 'dropzone--dragging'
+    : fileName && upload.isSuccess
+      ? 'dropzone--ok'
+      : fileName && upload.isError
+        ? 'dropzone--err'
+        : '';
+
   return (
     <div className="field field--full">
       <label htmlFor={id}>{label}</label>
-      <div className="file-drop">
-        <label htmlFor={id} className="file-drop__button">
-          Choose file…
-        </label>
+      <label
+        htmlFor={id}
+        className={`dropzone ${stateClass}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+      >
         <input
+          ref={inputRef}
           id={id}
           type="file"
           accept={accept}
-          className="file-drop__input"
+          className="dropzone__input"
           onChange={onChange}
         />
-        <span className="file-drop__status">
-          {!fileName && hint}
-          {fileName && upload.isPending && `Uploading ${fileName}…`}
-          {fileName && upload.isSuccess && (
-            <span className="file-drop__ok">
-              ✓ {fileName} ({humanSize(fileSize)})
-            </span>
-          )}
-          {fileName && upload.isError && (
-            <span className="file-drop__err">
-              {(upload.error as Error).message}
-            </span>
+        <span className="dropzone__icon" aria-hidden="true">
+          {upload.isPending ? (
+            <span className="spinner" />
+          ) : upload.isSuccess ? (
+            <CheckCircle2 size={18} />
+          ) : upload.isError ? (
+            <XCircle size={18} />
+          ) : icon === 'model' ? (
+            <FolderArchive size={18} />
+          ) : (
+            <FileSpreadsheet size={18} />
           )}
         </span>
-      </div>
+        <span className="dropzone__body">
+          <span className="dropzone__title">
+            {!fileName
+              ? 'Drag & drop file here, or click to browse'
+              : upload.isPending
+                ? `Uploading ${fileName}…`
+                : fileName}
+          </span>
+          <span className="dropzone__sub">
+            {!fileName && hint}
+            {fileName && upload.isPending && `${humanSize(fileSize)} · streaming to object store`}
+            {fileName && upload.isSuccess && `${humanSize(fileSize)} · ready (${upload.data.ref})`}
+            {fileName && upload.isError && (upload.error as Error).message}
+          </span>
+        </span>
+        <span className="btn btn--sm" aria-hidden="true">
+          {fileName ? 'Replace' : 'Browse'}
+        </span>
+      </label>
     </div>
   );
 }
 
 export default function SubmitJob() {
   const navigate = useNavigate();
+  const { notify } = useToast();
 
   // ── core fields ────────────────────────────────────────────────────────────
   const [name, setName] = useState('');
@@ -134,12 +204,19 @@ export default function SubmitJob() {
 
   const mutation = useMutation({
     mutationFn: submitRun,
-    onSuccess: (res) => navigate(`/runs/${res.run_id}`),
+    onSuccess: (res) => {
+      notify({
+        title: 'Compression job queued',
+        description: `Run ${res.run_id.slice(0, 10)}… started`,
+        tone: 'good',
+      });
+      navigate(`/runs/${res.run_id}`);
+    },
   });
 
-  // ── validation: enough to enable submit; the server is the source of truth ──
   const numClassesValid =
-    !isMulticlass || Number.isFinite(Number(numClasses)) && Number(numClasses) >= 2;
+    !isMulticlass ||
+    (Number.isFinite(Number(numClasses)) && Number(numClasses) >= 2);
   const canSubmit =
     modelUpload != null &&
     testUpload != null &&
@@ -194,229 +271,333 @@ export default function SubmitJob() {
   return (
     <div className="stack">
       <div>
-        <h1 className="page-title">Submit a compression job</h1>
+        <h1 className="page-title" style={{ marginBottom: 'var(--space-1)' }}>
+          Submit a compression job
+        </h1>
         <p className="muted">
-          Upload a model and test set. It compresses, benchmarks on your
-          target hardware, and gates the result for review.
+          Upload a trained model and test CSV. Kompress benchmarks every applicable
+          variant on your target hardware and evaluates the accuracy gate.
         </p>
       </div>
 
-      <form className="card submit-form" onSubmit={onSubmit} noValidate>
-        <div className="submit-form__grid">
-          {/* ── model identity & pointers ─────────────────────────────────── */}
-          <div className="field field--full">
-            <label htmlFor="model-name">
-              Model name <span className="field__hint">(optional)</span>
-            </label>
-            <input
-              id="model-name"
-              className="input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="fraud-scorer (defaults to the framework name)"
-            />
-          </div>
+      <form className="submit-layout" onSubmit={onSubmit} noValidate>
+        {/* ── left column: form cards ─────────────────────────────────────── */}
+        <div className="stack">
+          <section className="card">
+            <div className="submit-section-head">
+              <UploadCloud size={14} aria-hidden="true" />
+              <span>1. Model &amp; Test Dataset</span>
+            </div>
 
-          <FileUploadField
-            id="model-file"
-            label="Model file"
-            accept=".pkl,.pickle,.pt,.pth,.safetensors,.onnx,.bin"
-            hint="Choose a model file (.pkl, .pt, .pth, .safetensors, .onnx)"
-            kind="model"
-            onUploaded={setModelUpload}
-          />
+            <div className="submit-form__grid">
+              <div className="field field--full">
+                <label htmlFor="model-name">
+                  Model name <span className="field__hint">(optional)</span>
+                </label>
+                <input
+                  id="model-name"
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="fraud-scorer (defaults to framework name)"
+                />
+              </div>
 
-          <FileUploadField
-            id="test-file"
-            label="Test data file"
-            accept=".csv"
-            hint="Choose a .csv test set"
-            kind="test_data"
-            onUploaded={setTestUpload}
-          />
+              <FileUploadField
+                id="model-file"
+                label="Model artifact"
+                accept=".pkl,.pickle,.pt,.pth,.safetensors,.onnx,.bin"
+                hint="Supports .pkl, .pt, .pth, .safetensors, .onnx (< 10 GB)"
+                kind="model"
+                icon="model"
+                onUploaded={setModelUpload}
+              />
 
-          {/* ── framework / task / classes / target / hardware ─────────────── */}
-          <div className="field">
-            <label htmlFor="framework">Framework</label>
-            <select
-              id="framework"
-              className="select"
-              value={framework}
-              onChange={(e) => setFramework(e.target.value)}
-            >
-              {FRAMEWORKS.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="task">Task</label>
-            <select
-              id="task"
-              className="select"
-              value={task}
-              onChange={(e) => setTask(e.target.value)}
-            >
-              {TASKS.map((t) => (
-                <option key={t} value={t}>
-                  {t.replace(/_/g, ' ')}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {isMulticlass && (
-            <div className="field">
-              <label htmlFor="num-classes">Number of classes</label>
-              <input
-                id="num-classes"
-                className="input"
-                type="number"
-                min={2}
-                step={1}
-                value={numClasses}
-                onChange={(e) => setNumClasses(e.target.value)}
+              <FileUploadField
+                id="test-file"
+                label="Test dataset (.csv)"
+                accept=".csv"
+                hint="Used for benchmarking & gate evaluation; features are auto-inferred"
+                kind="test_data"
+                icon="data"
+                onUploaded={setTestUpload}
               />
             </div>
-          )}
+          </section>
 
-          <div className="field">
-            <label htmlFor="target">
-              Target column <span className="field__hint">(label to predict)</span>
-            </label>
-            <input
-              id="target"
-              className="input"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder="target"
+          <section className="card">
+            <div className="submit-section-head">
+              <Settings2 size={14} aria-hidden="true" />
+              <span>2. Framework, Task &amp; Target Hardware</span>
+            </div>
+
+            <div className="submit-form__grid">
+              <div className="field field--full">
+                <label>Framework</label>
+                <div className="pill-group" role="radiogroup" aria-label="Framework">
+                  {FRAMEWORKS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      role="radio"
+                      aria-checked={framework === f}
+                      className={`pill-option ${
+                        framework === f ? 'pill-option--active' : ''
+                      }`}
+                      onClick={() => setFramework(f)}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="task">Task</label>
+                <select
+                  id="task"
+                  className="select"
+                  value={task}
+                  onChange={(e) => setTask(e.target.value)}
+                >
+                  {TASKS.map((t) => (
+                    <option key={t} value={t}>
+                      {t.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isMulticlass && (
+                <div className="field">
+                  <label htmlFor="num-classes">Number of classes</label>
+                  <input
+                    id="num-classes"
+                    className="input"
+                    type="number"
+                    min={2}
+                    step={1}
+                    value={numClasses}
+                    onChange={(e) => setNumClasses(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div className="field">
+                <label htmlFor="target">
+                  Target column <span className="field__hint">(label to predict)</span>
+                </label>
+                <input
+                  id="target"
+                  className="input"
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                  placeholder="target"
+                />
+              </div>
+
+              <div className="field field--full">
+                <label>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Cpu size={14} aria-hidden="true" />
+                    <span>Target hardware</span>
+                  </span>
+                </label>
+                {hardwareQuery.isLoading ? (
+                  <div className="form-note">Loading hardware targets…</div>
+                ) : hardwareQuery.isError ? (
+                  <span className="form-note" style={{ color: 'var(--color-bad)' }}>
+                    Could not load hardware targets — is the API running?
+                  </span>
+                ) : (
+                  <div
+                    className="pill-group"
+                    role="radiogroup"
+                    aria-label="Target hardware"
+                  >
+                    {(hardwareQuery.data ?? []).map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        role="radio"
+                        aria-checked={hardware === h}
+                        className={`pill-option ${
+                          hardware === h ? 'pill-option--active' : ''
+                        }`}
+                        onClick={() => setHardware(h)}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* ── advanced (collapsible) ───────────────────────────────────── */}
+            <div className="advanced">
+              <button
+                type="button"
+                className="advanced__toggle"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced((v) => !v)}
+              >
+                {showAdvanced ? (
+                  <ChevronDown size={15} aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={15} aria-hidden="true" />
+                )}
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>Advanced gate thresholds &amp; methods</span>
+              </button>
+
+              {showAdvanced && (
+                <div className="advanced__body">
+                  <p className="form-note" style={{ marginBottom: 'var(--space-4)' }}>
+                    Quality gate thresholds — a variant is auto-rejected if it drops
+                    below these. Leave the defaults unless you have a reason.
+                  </p>
+                  <div className="submit-form__grid">
+                    <div className="field">
+                      <label htmlFor="max-acc-drop">Max accuracy drop</label>
+                      <input
+                        id="max-acc-drop"
+                        className="input"
+                        type="number"
+                        step="0.01"
+                        value={maxAccDrop}
+                        onChange={(e) => setMaxAccDrop(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="max-auc-drop">Max AUC drop</label>
+                      <input
+                        id="max-auc-drop"
+                        className="input"
+                        type="number"
+                        step="0.01"
+                        value={maxAucDrop}
+                        onChange={(e) => setMaxAucDrop(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="max-rmse-rise">Max RMSE rise</label>
+                      <input
+                        id="max-rmse-rise"
+                        className="input"
+                        type="number"
+                        step="0.01"
+                        value={maxRmseRise}
+                        onChange={(e) => setMaxRmseRise(e.target.value)}
+                      />
+                    </div>
+                    <div className="field field--full">
+                      <label htmlFor="methods">
+                        Compression methods{' '}
+                        <span className="field__hint">(optional, comma-separated)</span>
+                      </label>
+                      <input
+                        id="methods"
+                        className="input mono"
+                        value={methods}
+                        onChange={(e) => setMethods(e.target.value)}
+                        placeholder="onnx_fp32, onnx_int8_dynamic"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {mutation.isError && (
+            <ErrorState error={mutation.error} title="Submission failed" />
+          )}
+        </div>
+
+        {/* ── right column: sticky job summary ────────────────────────────── */}
+        <aside className="card submit-summary" aria-label="Job summary">
+          <div className="submit-section-head" style={{ marginBottom: 0 }}>
+            <Rocket size={14} aria-hidden="true" />
+            <span>Job Readiness</span>
+          </div>
+
+          <div className="summary-list">
+            <SummaryRow
+              done={modelUpload != null}
+              label="Model"
+              value={modelUpload ? modelUpload.filename : 'Required'}
+            />
+            <SummaryRow
+              done={testUpload != null}
+              label="Test CSV"
+              value={testUpload ? testUpload.filename : 'Required'}
+            />
+            <SummaryRow done label="Framework" value={framework} />
+            <SummaryRow
+              done
+              label="Task"
+              value={task.replace(/_/g, ' ')}
+            />
+            <SummaryRow
+              done={hardware !== ''}
+              label="Hardware"
+              value={hardware || 'Select target'}
             />
           </div>
 
-          <div className="field field--full">
-            <label htmlFor="hardware">Target hardware</label>
-            <select
-              id="hardware"
-              className="select"
-              value={hardware}
-              onChange={(e) => setHardware(e.target.value)}
-              disabled={hardwareQuery.isLoading || hardwareQuery.isError}
-              required
-            >
-              <option value="" disabled>
-                {hardwareQuery.isLoading
-                  ? 'Loading hardware targets…'
-                  : 'Select target hardware…'}
-              </option>
-              {(hardwareQuery.data ?? []).map((h) => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            </select>
-            {hardwareQuery.isError && (
-              <span className="form-note" style={{ color: 'var(--color-bad)' }}>
-                Could not load hardware targets — is the API running?
-              </span>
-            )}
-          </div>
-        </div>
+          <div className="summary-divider" />
 
-        {/* ── advanced (collapsible) ───────────────────────────────────────── */}
-        <div className="advanced">
-          <button
-            type="button"
-            className="advanced__toggle"
-            aria-expanded={showAdvanced}
-            onClick={() => setShowAdvanced((v) => !v)}
-          >
-            {showAdvanced ? '▾ Advanced' : '▸ Advanced'}
-          </button>
-
-          {showAdvanced && (
-            <div className="advanced__body">
-              <p className="form-note" style={{ marginBottom: 'var(--space-4)' }}>
-                Quality gate thresholds — a variant is auto-rejected if it drops
-                below these. Leave the defaults unless you have a reason.
-              </p>
-              <div className="submit-form__grid">
-                <div className="field">
-                  <label htmlFor="max-acc-drop">Max accuracy drop</label>
-                  <input
-                    id="max-acc-drop"
-                    className="input"
-                    type="number"
-                    step="0.01"
-                    value={maxAccDrop}
-                    onChange={(e) => setMaxAccDrop(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="max-auc-drop">Max AUC drop</label>
-                  <input
-                    id="max-auc-drop"
-                    className="input"
-                    type="number"
-                    step="0.01"
-                    value={maxAucDrop}
-                    onChange={(e) => setMaxAucDrop(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="max-rmse-rise">Max RMSE rise</label>
-                  <input
-                    id="max-rmse-rise"
-                    className="input"
-                    type="number"
-                    step="0.01"
-                    value={maxRmseRise}
-                    onChange={(e) => setMaxRmseRise(e.target.value)}
-                  />
-                </div>
-                <div className="field field--full">
-                  <label htmlFor="methods">
-                    Compression methods{' '}
-                    <span className="field__hint">
-                      (optional, comma-separated)
-                    </span>
-                  </label>
-                  <input
-                    id="methods"
-                    className="input mono"
-                    value={methods}
-                    onChange={(e) => setMethods(e.target.value)}
-                    placeholder="quantization, pruning, onnx"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {mutation.isError && (
-          <div style={{ marginTop: 'var(--space-4)' }}>
-            <ErrorState error={mutation.error} title="Submission failed" />
-          </div>
-        )}
-
-        <div className="submit-actions">
           <button
             type="submit"
             className="btn btn--primary"
+            style={{ width: '100%' }}
             disabled={!canSubmit}
           >
-            {mutation.isPending ? 'Submitting…' : 'Submit job'}
+            {mutation.isPending ? 'Submitting…' : 'Launch Compression Job'}
           </button>
+
           {!canSubmit && !mutation.isPending && (
-            <span className="form-note">
-              Model file, test data file, and target hardware are required.
-            </span>
+            <p className="form-note">
+              Upload both files and choose a target hardware to enable submission.
+            </p>
           )}
-        </div>
+        </aside>
       </form>
+    </div>
+  );
+}
+
+function SummaryRow({
+  done,
+  label,
+  value,
+}: {
+  done: boolean;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="summary-item">
+      <span className="summary-item__label">
+        {done ? (
+          <CheckCircle2
+            size={14}
+            style={{ color: 'var(--color-good)', flexShrink: 0 }}
+            aria-hidden="true"
+          />
+        ) : (
+          <Circle
+            size={14}
+            style={{ color: 'var(--color-faint)', flexShrink: 0 }}
+            aria-hidden="true"
+          />
+        )}
+        <span>{label}</span>
+      </span>
+      <span className="summary-item__val" title={value}>
+        {value}
+      </span>
     </div>
   );
 }
