@@ -17,7 +17,14 @@ def test_demo_seed_populates_runs(tmp_path, monkeypatch):
     with TestClient(app_mod.app) as client:
         runs = client.get("/api/runs").json()["runs"]
         models = {r["model"] for r in runs}
-        assert {"resnet50", "house_price", "churn"}.issubset(models)
+        assert {
+            "resnet50",
+            "house_price",
+            "churn",
+            "fraud_anomaly_lgbm",
+            "yolov8n_vision",
+            "distilbert_intent",
+        }.issubset(models)
         for r in runs:
             rep = client.get(f"/api/runs/{r['run_id']}/report")
             assert rep.status_code == 200
