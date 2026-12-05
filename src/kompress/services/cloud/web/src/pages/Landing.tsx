@@ -168,7 +168,7 @@ function Hero() {
           <RevealWords
             as="span"
             className="lp-display__line lp-display__line--em"
-            text="Same answers."
+            text="Better answers."
             start={2}
           />
         </h1>
