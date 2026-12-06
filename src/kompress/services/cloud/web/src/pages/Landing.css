@@ -9,8 +9,8 @@
   /* An achromatic ramp with a barely-there cool cast — enough to keep the
      greys from going muddy, not enough to read as a colour. The "accent" is
      simply maximum contrast: ink on paper, paper on ink. */
-  --p-paper: #f6f6f7;
-  --p-paper-2: #eeeef0;
+  --p-paper: #ffffff;
+  --p-paper-2: #f4f4f6;
   --p-ink: #0e0e10;
   --p-ink-2: #3f3f46;
   --p-muted: #6b6b73;
@@ -21,11 +21,11 @@
   --p-accent: #0e0e10;
   --p-accent-2: #6b6b73;
 
-  /* inverted bands */
-  --p-band: #0b0b0d;
-  --p-band-2: #141417;
-  --p-on-band: #f2f2f3;
-  --p-on-band-muted: #9a9aa2;
+  /* inverted / contrast bands (light mode: distinct greyish white) */
+  --p-band: #e8e8ed;
+  --p-band-2: #dcdce2;
+  --p-on-band: #0e0e10;
+  --p-on-band-muted: #52525b;
 
   /* type — the same family the console uses */
   --f-display: 'Lexend', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -60,6 +60,8 @@
     --p-accent-2: #9a9aa2;
     --p-band: #000000;
     --p-band-2: #0e0e11;
+    --p-on-band: #f2f2f3;
+    --p-on-band-muted: #9a9aa2;
   }
 }
 
@@ -75,13 +77,23 @@
   --p-accent-2: #9a9aa2;
   --p-band: #000000;
   --p-band-2: #0e0e11;
+  --p-on-band: #f2f2f3;
+  --p-on-band-muted: #9a9aa2;
 }
 
 /* Within inverted bands the accent flips: maximum contrast there is paper,
    not ink. Scoping the same variables keeps every child correct. */
 .lp-section--ink,
-.lp-cta,
+.lp-cta {
+  --p-accent: var(--p-on-band);
+  --p-accent-2: var(--p-on-band-muted);
+}
+
 .lp-term {
+  --p-band: #0b0b0d;
+  --p-band-2: #141417;
+  --p-on-band: #f2f2f3;
+  --p-on-band-muted: #9a9aa2;
   --p-accent: var(--p-on-band);
   --p-accent-2: var(--p-on-band-muted);
 }
@@ -760,6 +772,7 @@
 .lp-section--ink {
   background: var(--p-band);
   color: var(--p-on-band);
+  border-block: 1px solid var(--p-line);
 }
 .lp-section--ink .lp-h2,
 .lp-section--ink .lp-metric__v {
