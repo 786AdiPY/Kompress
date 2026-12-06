@@ -299,7 +299,7 @@ export default function SubmitJob() {
                   className="input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="fraud-scorer (defaults to framework name)"
+                  placeholder="anomaly-detector (defaults to framework name)"
                 />
               </div>
 

@@ -1195,13 +1195,14 @@
 .lp-term__body {
   margin: 0;
   padding: 18px 16px 22px;
-  min-height: 268px;
+  height: 276px;
   font-family: var(--f-mono);
   font-size: 11.5px;
   line-height: 2;
   color: var(--p-on-band-muted);
   white-space: pre;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .lp-term__l {
   animation: lp-line-in 0.4s var(--ease-out) both;

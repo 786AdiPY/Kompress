@@ -16,7 +16,6 @@ import {
   Reveal,
   RevealWords,
   useActiveSection,
-  useLinePlayback,
   useMagnetic,
   usePageProgress,
   useReducedMotion,
@@ -235,7 +234,7 @@ function HeroFigure() {
           <span className="lp-fig__glare" aria-hidden="true" />
 
           <figcaption className="lp-fig__head" data-depth="3">
-            <span className="lp-mono">fraud_scorer · sklearn</span>
+            <span className="lp-mono">anomaly_detector · sklearn</span>
             <span className="lp-tag lp-tag--pass">Gate passed</span>
           </figcaption>
 
@@ -588,20 +587,97 @@ const VARIANTS = [
   { n: 'onnx_int8_static', kb: 21.0, x: '1.34×', acc: '−0.0295', auc: '−0.0628', pass: false },
 ];
 
-const TERMINAL = [
-  { t: 'cmd', v: 'kompress run --model fraud_scorer.pkl --target cpu-generic' },
-  { t: 'out', v: 'export     onnx_fp32            48.6 KB' },
-  { t: 'out', v: 'compress   onnx_int8_dynamic    17.4 KB' },
-  { t: 'out', v: 'compress   onnx_int8_static     21.0 KB' },
-  { t: 'out', v: 'benchmark  2,000 rows × 12 features' },
-  { t: 'bad', v: 'gate       onnx_int8_dynamic    BLOCKED   Δacc −0.0220 > 0.0100' },
-  { t: 'bad', v: 'gate       onnx_int8_static     BLOCKED   Δacc −0.0295 > 0.0100' },
-  { t: 'ok', v: 'gate       onnx_fp32             PASS      Δacc  0.0000' },
-  { t: 'ok', v: 'registered fraud_scorer → pending approval' },
+const TERMINAL_CMD = 'kompress run --model anomaly_detector.pkl --target cpu-generic';
+
+const TERMINAL_OUT = [
+  { t: 'out', v: 'export     onnx_fp32            48.6 KB', delay: 260 },
+  { t: 'out', v: 'compress   onnx_int8_dynamic    17.4 KB', delay: 240 },
+  { t: 'out', v: 'compress   onnx_int8_static     21.0 KB', delay: 240 },
+  { t: 'out', v: 'benchmark  2,000 rows × 12 features', delay: 360 },
+  { t: 'bad', v: 'gate       onnx_int8_dynamic    BLOCKED   Δacc −0.0220 > 0.0100', delay: 340 },
+  { t: 'bad', v: 'gate       onnx_int8_static     BLOCKED   Δacc −0.0295 > 0.0100', delay: 300 },
+  { t: 'ok', v: 'gate       onnx_fp32             PASS      Δacc  0.0000', delay: 340 },
+  { t: 'ok', v: 'registered anomaly_detector → pending approval', delay: 320 },
 ];
 
 function Gate() {
-  const [ref, shown] = useLinePlayback(TERMINAL.length, 240);
+  const reduced = useReducedMotion();
+  const termRef = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(false);
+  const [typedLen, setTypedLen] = useState(0);
+  const [shownOut, setShownOut] = useState(0);
+
+  // Continuously observe visibility: empty the terminal when scrolled out of
+  // view, and replay from scratch every time it scrolls back into view.
+  useEffect(() => {
+    const el = termRef.current;
+    if (!el) return;
+    if (reduced || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setInView(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [reduced]);
+
+  useEffect(() => {
+    if (reduced) {
+      setTypedLen(TERMINAL_CMD.length);
+      setShownOut(TERMINAL_OUT.length);
+      return;
+    }
+
+    // Empty the screen whenever it leaves the viewport
+    if (!inView) {
+      setTypedLen(0);
+      setShownOut(0);
+      return;
+    }
+
+    setTypedLen(0);
+    setShownOut(0);
+
+    let cancelled = false;
+    const timers: number[] = [];
+
+    // 1. Typewriter for the command line
+    let charIdx = 0;
+    const typeInterval = window.setInterval(() => {
+      if (cancelled) return;
+      charIdx += 1;
+      setTypedLen(charIdx);
+      if (charIdx >= TERMINAL_CMD.length) {
+        window.clearInterval(typeInterval);
+        // 2. Brief "Enter" pause, then stream output lines sequentially
+        let elapsed = 320;
+        TERMINAL_OUT.forEach((line, idx) => {
+          elapsed += line.delay;
+          const t = window.setTimeout(() => {
+            if (!cancelled) setShownOut(idx + 1);
+          }, elapsed);
+          timers.push(t);
+        });
+      }
+    }, 24);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(typeInterval);
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [inView, reduced]);
+
+  const isTypingCmd = typedLen < TERMINAL_CMD.length;
+  const isDone = !isTypingCmd && shownOut >= TERMINAL_OUT.length;
 
   return (
     <section className="lp-section" id="gate">
@@ -663,21 +739,25 @@ function Gate() {
             </Reveal>
           </div>
 
-          <div className="lp-term" ref={ref}>
+          <div className="lp-term" ref={termRef}>
             <div className="lp-term__bar" aria-hidden="true">
               <i />
               <i />
               <i />
-              <span className="lp-mono">run · fraud_scorer</span>
+              <span className="lp-mono">run · anomaly_detector</span>
             </div>
             <pre className="lp-term__body" aria-label="Example pipeline run output">
-              {TERMINAL.slice(0, shown).map((l, i) => (
+              <div className="lp-term__l lp-term__l--cmd">
+                <span className="lp-term__p">$</span>
+                {TERMINAL_CMD.slice(0, typedLen)}
+                {isTypingCmd && <span className="lp-term__caret" />}
+              </div>
+              {TERMINAL_OUT.slice(0, shownOut).map((l, i) => (
                 <div className={`lp-term__l lp-term__l--${l.t}`} key={i}>
-                  {l.t === 'cmd' && <span className="lp-term__p">$</span>}
                   {l.v}
                 </div>
               ))}
-              {shown < TERMINAL.length && <span className="lp-term__caret" />}
+              {!isTypingCmd && !isDone && <span className="lp-term__caret" />}
             </pre>
           </div>
         </div>
