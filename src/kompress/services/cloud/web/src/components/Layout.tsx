@@ -4,14 +4,12 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
-  ExternalLink,
   HelpCircle,
   Layers,
   Moon,
   Plus,
   Rocket,
   Sun,
-  Terminal,
 } from 'lucide-react';
 import { listRuns } from '../api/client';
 import KompressMark from './KompressMark';
@@ -128,16 +126,6 @@ export default function Layout({ children }: { children: ReactNode }) {
             <Layers size={15} aria-hidden="true" />
             <span>Pipeline Spec</span>
           </Link>
-          <a
-            href="/api/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="side-link"
-          >
-            <Terminal size={15} aria-hidden="true" />
-            <span>REST API</span>
-            <ExternalLink size={12} className="side-link__ext" aria-hidden="true" />
-          </a>
         </nav>
 
         <div className="sidebar-footer">
