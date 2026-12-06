@@ -1,37 +1,44 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  ExternalLink,
   HelpCircle,
+  Layers,
   Moon,
+  Plus,
   Rocket,
   Sun,
-  UploadCloud,
+  Terminal,
 } from 'lucide-react';
+import { listRuns } from '../api/client';
 import KompressMark from './KompressMark';
 import ProductTour, { startProductTour } from './ProductTour';
 
 const THEME_KEY = 'kompress_theme';
-
 type Theme = 'light' | 'dark';
 
 function getInitialTheme(): Theme {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   const saved = localStorage.getItem(THEME_KEY);
   if (saved === 'light' || saved === 'dark') return saved;
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light';
+  return 'dark';
 }
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  isActive ? 'nav-link nav-link--active' : 'nav-link';
+const sideNavClass = ({ isActive }: { isActive: boolean }) =>
+  isActive ? 'side-link side-link--active' : 'side-link';
 
-/** App chrome: product header + primary nav + theme switcher, with page content
- * rendered as children. Shared by every product page. Clicking the brand
- * returns to the marketing home. Also mounts the first-visit product tour. */
+const ROUTE_TITLES: Record<string, string> = {
+  '/dashboard': 'Compression Runs',
+  '/submit': 'Submit Job',
+  '/deployments': 'Deployments',
+};
+
+/** Enterprise console shell: fixed left rail + breadcrumb topbar + full-width workspace. */
 export default function Layout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
 
   useEffect(() => {
@@ -42,83 +49,118 @@ export default function Layout({ children }: { children: ReactNode }) {
   const toggleTheme = () =>
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
+  const { data: runs } = useQuery({
+    queryKey: ['runs'],
+    queryFn: () => listRuns(undefined),
+    refetchInterval: 4000,
+  });
+
+  const routeLabel = pathname.startsWith('/runs/')
+    ? `Run ${pathname.split('/')[2]?.slice(0, 10) ?? ''}`
+    : (ROUTE_TITLES[pathname] ?? 'Console');
+
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <Link
-          to="/"
-          className="app-header__brand"
-          data-tour="brand"
-          aria-label="Kompress home"
-        >
-          <span className="brand-mark" aria-hidden="true">
-            <KompressMark size={20} />
-          </span>
-          <span>
-            <span className="brand-name">Kompress</span>
-            <span className="brand-sub">Compression Console</span>
-          </span>
-        </Link>
+      <aside className="app-sidebar" aria-label="Console navigation">
+        <div className="sidebar-brand">
+          <Link
+            to="/"
+            className="app-header__brand"
+            data-tour="brand"
+            aria-label="Kompress home"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              <KompressMark size={18} />
+            </span>
+            <div>
+              <span className="brand-name">Kompress</span>
+              <span className="brand-sub">Model Optimization</span>
+            </div>
+          </Link>
+        </div>
 
-        <nav className="app-nav" aria-label="Primary">
-          <NavLink
-            to="/dashboard"
-            className={navClass}
-            data-tour="nav-dashboard"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Activity size={14} aria-hidden="true" />
-            <span>Dashboard</span>
+        <nav className="sidebar-nav" aria-label="Primary">
+          <div className="sidebar-group-label">WORKSPACE</div>
+          <NavLink to="/dashboard" className={sideNavClass} data-tour="nav-dashboard">
+            <Activity size={15} aria-hidden="true" />
+            <span>Compression Runs</span>
+            {runs && runs.length > 0 && (
+              <span className="sidebar-badge">{runs.length}</span>
+            )}
           </NavLink>
-          <NavLink
-            to="/submit"
-            className={navClass}
-            data-tour="nav-submit"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <UploadCloud size={14} aria-hidden="true" />
-            <span>Submit</span>
+          <NavLink to="/submit" className={sideNavClass} data-tour="nav-submit">
+            <Plus size={15} aria-hidden="true" />
+            <span>Submit Job</span>
           </NavLink>
           <NavLink
             to="/deployments"
-            className={navClass}
+            className={sideNavClass}
             data-tour="nav-deployments"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <Rocket size={14} aria-hidden="true" />
+            <Rocket size={15} aria-hidden="true" />
             <span>Deployments</span>
           </NavLink>
+
+          <div className="sidebar-group-label">PLATFORM</div>
+          <Link to="/#pipeline" className="side-link">
+            <Layers size={15} aria-hidden="true" />
+            <span>Pipeline Spec</span>
+          </Link>
+          <a
+            href="/api/docs"
+            target="_blank"
+            rel="noreferrer"
+            className="side-link"
+          >
+            <Terminal size={15} aria-hidden="true" />
+            <span>REST API</span>
+            <ExternalLink size={12} className="side-link__ext" aria-hidden="true" />
+          </a>
         </nav>
 
-        <div className="app-header__actions">
+        <div className="sidebar-footer">
           <button
             type="button"
-            className="icon-btn"
-            onClick={toggleTheme}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          >
-            {theme === 'dark' ? (
-              <Sun aria-hidden="true" />
-            ) : (
-              <Moon aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
+            className="side-link side-link--btn"
             data-tour="take-tour"
-            title="Take a tour"
-            aria-label="Take a tour"
             onClick={() => startProductTour()}
           >
-            <HelpCircle aria-hidden="true" />
+            <HelpCircle size={15} aria-hidden="true" />
             <span>Take a tour</span>
           </button>
         </div>
-      </header>
+      </aside>
 
-      <main className="app-main">{children}</main>
+      <div className="app-workspace">
+        <header className="app-topbar">
+          <div className="topbar-crumbs">
+            <Link to="/" className="crumb-root">Projects</Link>
+            <span className="crumb-sep">/</span>
+            <span className="crumb-proj">kompress-console</span>
+            <span className="crumb-sep">/</span>
+            <span className="crumb-curr">{routeLabel}</span>
+          </div>
+
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === 'dark' ? 'white' : 'dark'} theme`}
+              aria-label={`Switch to ${theme === 'dark' ? 'white' : 'dark'} theme`}
+            >
+              {theme === 'dark' ? (
+                <Sun aria-hidden="true" />
+              ) : (
+                <Moon aria-hidden="true" />
+              )}
+              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="app-main">{children}</main>
+      </div>
       <ProductTour />
     </div>
   );

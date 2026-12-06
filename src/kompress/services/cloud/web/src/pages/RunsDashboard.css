@@ -180,3 +180,125 @@
   font-size: var(--font-size-lg);
   color: var(--color-text);
 }
+
+/* ── Enterprise telemetry strip ────────────────────────────────────────── */
+.telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+@media (max-width: 960px) {
+  .telemetry-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.telemetry-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.telemetry-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.telemetry-card__sub {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.telemetry-empty {
+  font-size: 0.76rem;
+  color: var(--color-faint);
+  padding: 12px 0;
+}
+.telemetry-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.telemetry-bar-row {
+  display: grid;
+  grid-template-columns: 84px 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+.telemetry-bar-lbl {
+  color: var(--color-text-2);
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.telemetry-bar-track {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.telemetry-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+}
+.telemetry-bar-fill.is-good {
+  background: var(--color-good);
+}
+.telemetry-bar-fill.is-warn {
+  background: var(--color-warn);
+}
+.telemetry-bar-val {
+  text-align: right;
+  font-family: var(--font-mono);
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+.telemetry-status-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+}
+.telemetry-stack-bar {
+  display: flex;
+  height: 10px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background: var(--color-surface-3);
+}
+.stack-good { background: var(--color-good); }
+.stack-info { background: var(--color-primary); }
+.stack-warn { background: var(--color-warn); }
+.stack-bad  { background: var(--color-bad); }
+.telemetry-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  font-size: 0.74rem;
+  color: var(--color-muted);
+}
+.telemetry-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.telemetry-legend i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.dot-good { background: var(--color-good); }
+.dot-info { background: var(--color-primary); }
+.dot-warn { background: var(--color-warn); }
+.dot-bad  { background: var(--color-bad); }

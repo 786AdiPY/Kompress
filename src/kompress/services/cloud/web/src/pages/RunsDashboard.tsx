@@ -32,8 +32,9 @@ import './RunsDashboard.css';
 // Filter tabs. `undefined` value => the "All" tab.
 const TABS: { label: string; value?: RunStatus }[] = [
   { label: 'All' },
+  { label: 'Approved', value: 'approved' },
+  { label: 'Pending Approval', value: 'pending_approval' },
   { label: 'In Progress', value: 'pending_gate' },
-  { label: 'Completed', value: 'pending_approval' },
   { label: 'Failed', value: 'failed' },
 ];
 
@@ -153,6 +154,9 @@ export default function RunsDashboard() {
         </div>
       </section>
 
+      {/* ── telemetry charts strip (observability style) ──────────────────── */}
+      <TelemetryStrip runs={allRuns} counts={counts} />
+
       {/* ── filter tabs + search ──────────────────────────────────────────── */}
       <div className="dashboard-toolbar">
         <nav className="tabs" aria-label="Filter runs by status" data-tour="status-tabs">
@@ -219,6 +223,106 @@ export default function RunsDashboard() {
         )}
       </div>
     </div>
+  );
+}
+
+// ── telemetry strip ──────────────────────────────────────────────────────────
+function TelemetryStrip({
+  runs,
+  counts,
+}: {
+  runs: RunSummary[];
+  counts: Record<string, number>;
+}) {
+  const recent = runs.slice(0, 6);
+  const approved = counts.approved ?? 0;
+  const pending = counts.pending_approval ?? 0;
+  const running = counts.pending_gate ?? 0;
+  const failed = counts.failed ?? 0;
+  const total = Math.max(runs.length, 1);
+
+  return (
+    <section className="telemetry-grid" aria-label="Compression telemetry">
+      <div className="telemetry-card">
+        <div className="telemetry-card__head">
+          <span>Size Reduction</span>
+          <span className="telemetry-card__sub">Artifact Δ (%)</span>
+        </div>
+        {recent.length === 0 ? (
+          <div className="telemetry-empty">No runs recorded yet</div>
+        ) : (
+          <div className="telemetry-bars">
+            {recent.map((r) => {
+              const pct = Math.min(100, Math.abs(r.size_delta_pct ?? 0));
+              return (
+                <div key={r.run_id} className="telemetry-bar-row">
+                  <span className="telemetry-bar-lbl">{r.model ?? r.run_id.slice(0, 6)}</span>
+                  <div className="telemetry-bar-track">
+                    <div className="telemetry-bar-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="telemetry-bar-val">
+                    {r.size_delta_pct != null ? `${r.size_delta_pct}%` : '—'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="telemetry-card">
+        <div className="telemetry-card__head">
+          <span>Latency Delta</span>
+          <span className="telemetry-card__sub">Inference Δ (ms)</span>
+        </div>
+        {recent.length === 0 ? (
+          <div className="telemetry-empty">No latency samples yet</div>
+        ) : (
+          <div className="telemetry-bars">
+            {recent.map((r) => {
+              const ms = r.latency_ms_delta;
+              const isFaster = ms != null && ms < 0;
+              const width = ms != null ? Math.min(100, Math.max(10, Math.abs(ms))) : 0;
+              return (
+                <div key={r.run_id} className="telemetry-bar-row">
+                  <span className="telemetry-bar-lbl">{r.model ?? r.run_id.slice(0, 6)}</span>
+                  <div className="telemetry-bar-track">
+                    <div
+                      className={`telemetry-bar-fill ${isFaster ? 'is-good' : 'is-warn'}`}
+                      style={{ width: `${width}%` }}
+                    />
+                  </div>
+                  <span className="telemetry-bar-val">
+                    {ms != null ? `${ms > 0 ? '+' : ''}${ms.toFixed(1)}ms` : '—'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="telemetry-card">
+        <div className="telemetry-card__head">
+          <span>Gate &amp; Approval</span>
+          <span className="telemetry-card__sub">{runs.length} total runs</span>
+        </div>
+        <div className="telemetry-status-stack">
+          <div className="telemetry-stack-bar" aria-hidden="true">
+            <span className="stack-good" style={{ width: `${(approved / total) * 100}%` }} />
+            <span className="stack-info" style={{ width: `${(pending / total) * 100}%` }} />
+            <span className="stack-warn" style={{ width: `${(running / total) * 100}%` }} />
+            <span className="stack-bad" style={{ width: `${(failed / total) * 100}%` }} />
+          </div>
+          <div className="telemetry-legend">
+            <span><i className="dot-good" /> Approved ({approved})</span>
+            <span><i className="dot-info" /> Pending ({pending})</span>
+            <span><i className="dot-warn" /> Running ({running})</span>
+            <span><i className="dot-bad" /> Failed ({failed})</span>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 

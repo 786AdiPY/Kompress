@@ -4,36 +4,39 @@
    Light is the default; the dark block overrides via prefers-color-scheme.
    =================================================================== */
 :root {
-  /* ── brand ─────────────────────────────────────────────────────── */
-  --color-brand: #0f172a;
-  --color-brand-hover: #1e293b;
-  --color-brand-active: #27364d;
-  --color-brand-contrast: #ffffff;
+  /* ── brand (black, white + Deep Teal #134E4A) ────────────────────── */
+  --color-teal: #134E4A;
+  --color-teal-hover: #185E5A;
+  --color-teal-border: #1F706A;
+  --color-brand: #f2f2f3;
+  --color-brand-hover: #ffffff;
+  --color-brand-active: #d4d4d8;
+  --color-brand-contrast: #080809;
 
-  /* ── surfaces & text ───────────────────────────────────────────── */
-  --color-bg: #f6f7f9;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1f3f6;
-  --color-surface-3: #e9edf2;
-  --color-text: #0f172a;
-  --color-text-2: #334155;
-  --color-muted: #64748b;
-  --color-faint: #94a3b8;
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  /* ── enterprise pitch-black / charcoal surfaces & text ─────────── */
+  --color-bg: #070708;
+  --color-surface: #0d0d0f;
+  --color-surface-2: #131316;
+  --color-surface-3: #1a1a1e;
+  --color-text: #f2f2f3;
+  --color-text-2: #c9c9cf;
+  --color-muted: #8e8e96;
+  --color-faint: #5a5a63;
+  --color-border: #202024;
+  --color-border-strong: #2e2e34;
 
   /* ── accent (links, active nav, focus, info) ───────────────────── */
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-primary-contrast: #ffffff;
+  --color-primary: #4FD1C5;
+  --color-primary-hover: #7de0d7;
+  --color-primary-contrast: #080809;
 
   /* ── semantic ──────────────────────────────────────────────────── */
-  --color-good: #15803d;
+  --color-good: #22c55e;
   --color-good-strong: #16a34a;
-  --color-bad: #dc2626;
-  --color-warn: #b45309;
-  --color-info: #0369a1;
-  --color-violet: #6d28d9;
+  --color-bad: #ef4444;
+  --color-warn: #f59e0b;
+  --color-info: #38bdf8;
+  --color-violet: #a78bfa;
 
   /* ── radius ────────────────────────────────────────────────────── */
   --radius-sm: 6px;
@@ -94,78 +97,58 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --color-brand: #e2e8f0;
-    --color-brand-hover: #f1f5f9;
-    --color-brand-active: #cbd5e1;
-    --color-brand-contrast: #0f172a;
-
-    --color-bg: #0b0e14;
-    --color-surface: #131720;
-    --color-surface-2: #1a1f2b;
-    --color-surface-3: #222836;
-    --color-text: #e6e9ef;
-    --color-text-2: #c3cad6;
-    --color-muted: #94a3b8;
-    --color-faint: #64748b;
-    --color-border: #232a38;
-    --color-border-strong: #313a4d;
-
-    --color-primary: #60a5fa;
-    --color-primary-hover: #93c5fd;
-    --color-primary-contrast: #0b0e14;
-
-    --color-good: #4ade80;
-    --color-good-strong: #22c55e;
-    --color-bad: #f87171;
-    --color-warn: #fbbf24;
-    --color-info: #38bdf8;
-    --color-violet: #a78bfa;
-
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.5);
-    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.55),
-      0 4px 6px -4px rgba(0, 0, 0, 0.5);
-    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 20px -5px rgba(0, 0, 0, 0.45);
-    --shadow-card-hover: 0 1px 3px rgba(0, 0, 0, 0.4),
-      0 20px 25px -5px rgba(0, 0, 0, 0.55), 0 10px 10px -5px rgba(0, 0, 0, 0.35);
+    --color-bg: #070708;
+    --color-surface: #0d0d0f;
+    --color-surface-2: #131316;
+    --color-surface-3: #1a1a1e;
+    --color-border: #202024;
+    --color-border-strong: #2e2e34;
+    --color-primary: #4FD1C5;
+    --color-primary-hover: #7de0d7;
+    --color-primary-contrast: #070708;
   }
 }
 
 :root[data-theme='dark'] {
-  --color-brand: #e2e8f0;
-  --color-brand-hover: #f1f5f9;
-  --color-brand-active: #cbd5e1;
-  --color-brand-contrast: #0f172a;
+  --color-bg: #070708;
+  --color-surface: #0d0d0f;
+  --color-surface-2: #131316;
+  --color-surface-3: #1a1a1e;
+  --color-border: #202024;
+  --color-border-strong: #2e2e34;
+  --color-primary: #4FD1C5;
+  --color-primary-hover: #7de0d7;
+  --color-primary-contrast: #070708;
+}
 
-  --color-bg: #0b0e14;
-  --color-surface: #131720;
-  --color-surface-2: #1a1f2b;
-  --color-surface-3: #222836;
-  --color-text: #e6e9ef;
-  --color-text-2: #c3cad6;
-  --color-muted: #94a3b8;
-  --color-faint: #64748b;
-  --color-border: #232a38;
-  --color-border-strong: #313a4d;
+:root[data-theme='light'] {
+  --color-teal: #134E4A;
+  --color-teal-hover: #115E59;
+  --color-teal-border: #0F766E;
+  --color-brand: #0f172a;
+  --color-brand-hover: #1e293b;
+  --color-brand-active: #334155;
+  --color-brand-contrast: #ffffff;
 
-  --color-primary: #60a5fa;
-  --color-primary-hover: #93c5fd;
-  --color-primary-contrast: #0b0e14;
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f3f6;
+  --color-surface-3: #e9edf2;
+  --color-text: #0f172a;
+  --color-text-2: #334155;
+  --color-muted: #64748b;
+  --color-faint: #94a3b8;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
 
-  --color-good: #4ade80;
-  --color-good-strong: #22c55e;
-  --color-bad: #f87171;
-  --color-warn: #fbbf24;
-  --color-info: #38bdf8;
-  --color-violet: #a78bfa;
+  --color-primary: #0f766e;
+  --color-primary-hover: #0d9488;
+  --color-primary-contrast: #ffffff;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.55),
-    0 4px 6px -4px rgba(0, 0, 0, 0.5);
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 20px -5px rgba(0, 0, 0, 0.45);
-  --shadow-card-hover: 0 1px 3px rgba(0, 0, 0, 0.4),
-    0 20px 25px -5px rgba(0, 0, 0, 0.55), 0 10px 10px -5px rgba(0, 0, 0, 0.35);
+  --color-good: #15803d;
+  --color-good-strong: #16a34a;
+  --color-bad: #dc2626;
+  --color-warn: #b45309;
+  --color-info: #0369a1;
+  --color-violet: #6d28d9;
 }
