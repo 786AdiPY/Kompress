@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Outlet, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/Toast';
@@ -18,6 +19,13 @@ function AppChrome() {
 }
 
 export default function App() {
+  useEffect(() => {
+    const saved = localStorage.getItem('kompress_theme');
+    if (saved === 'light' || saved === 'dark') {
+      document.documentElement.setAttribute('data-theme', saved);
+    }
+  }, []);
+
   return (
     <ToastProvider>
       <Routes>
